@@ -1,0 +1,969 @@
+{
+ "commit": "f962cc2",
+ "note": "Synthetic sandbox store written by the server code of this commit. No real data.",
+ "stores": {
+  "research": {
+   "schema": [
+    "CREATE TABLE studies (\n      id TEXT PRIMARY KEY, setup TEXT NOT NULL, created INTEGER NOT NULL,\n      example INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,\n      publicJwk TEXT NOT NULL, privateJwk TEXT NOT NULL\n    ) STRICT",
+    "CREATE TABLE invitations (\n      tokenHash TEXT PRIMARY KEY, study TEXT NOT NULL REFERENCES studies(id)\n    ) STRICT",
+    "CREATE TABLE threads (\n      id TEXT PRIMARY KEY, invitation TEXT UNIQUE NOT NULL REFERENCES invitations(tokenHash),\n      returnHash TEXT UNIQUE NOT NULL, answers TEXT NOT NULL, fingerprint TEXT NOT NULL, reply TEXT NOT NULL\n    ) STRICT",
+    "CREATE TABLE messages (\n      seq INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id),\n      author TEXT NOT NULL, body TEXT NOT NULL\n    ) STRICT",
+    "CREATE INDEX byStudy ON invitations(study)",
+    "CREATE INDEX byThread ON messages(thread,seq)"
+   ],
+   "tables": {
+    "studies": [
+     {
+      "id": "7iIVESbIga-L_uKwiDaNhQ",
+      "setup": "{\"title\":\"Payment preview · Original\",\"intro\":\"We’re testing the wording on a wallet’s payment screen. This is a text preview. You won’t send funds or need a wallet.\",\"task\":\"Imagine paying a friend for lunch. Read the payment preview below and decide who could read the memo.\\n\\nSend 0.05 TAZ\\nMemo: Lunch on Friday\\nFee: 0.0001 TAZ\\nConfirm\",\"capacity\":24,\"reward\":1000000,\"memoTest\":false,\"closes\":1800132512869,\"claimOpens\":0,\"claimExpires\":1801428512869,\"questions\":[{\"id\":\"audience\",\"type\":\"choice\",\"prompt\":\"Who do you think can read the memo?\",\"required\":true,\"options\":[\"The sender and recipient\",\"Anyone with the transaction ID\",\"I’m not sure\"]},{\"id\":\"clarity\",\"type\":\"rating\",\"prompt\":\"How clear was the payment preview?\",\"required\":true},{\"id\":\"notes\",\"type\":\"text\",\"prompt\":\"What helped you decide, or left you unsure?\",\"required\":false}]}",
+      "created": 1797540513070,
+      "example": 1,
+      "closed": 1,
+      "publicJwk": "{\"key_ops\":[\"verify\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"1WOKV26ukC3UGNzUC65vymDjeJRAA5PHClZoW9utBanu8f8bZliNjyDBviGPi8KCCHi8W92-C06741_rn8TbPDezvgzpR9f7joj_4mJtyJRZ5mfzQfS_Hlfy-asNoELHomKB-ShPqzu3xurKyPB5Dlx8dPGNyGWd_aqZ4E3T6h0gALPHK4-eRx0zA4k6PmPYATosFuPjgedPvxMfyn8VaV-E0KYP37W9UGfUN7xJ0-AMgrQWdYxVNcTTIaPJCfxtxxkkXm1XBKdCy_ZpZp6slcJoXYVwlwC4dq4kEAky92EXFsY8HY7S-CNgDthv8fj_ms718QsXs9pQJPYXX0AsvDbg5F6r0Arj65fbQxoPh2jZnRKE8IBGyY24L_UQNWpJuNj0ndVEweHfHnmFTRcpXnZwwVCSsqw1G8q3tkWYIngaeOsVViuyMOi4dBOaErlgLfNZI4nCHMXV1Lw2i8Gb4xbqr_PsJYfLDT478I32pX2cPHIQgwiWENVYJsSy5Q8L\",\"e\":\"AQAB\"}",
+      "privateJwk": "{\"key_ops\":[\"sign\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"1WOKV26ukC3UGNzUC65vymDjeJRAA5PHClZoW9utBanu8f8bZliNjyDBviGPi8KCCHi8W92-C06741_rn8TbPDezvgzpR9f7joj_4mJtyJRZ5mfzQfS_Hlfy-asNoELHomKB-ShPqzu3xurKyPB5Dlx8dPGNyGWd_aqZ4E3T6h0gALPHK4-eRx0zA4k6PmPYATosFuPjgedPvxMfyn8VaV-E0KYP37W9UGfUN7xJ0-AMgrQWdYxVNcTTIaPJCfxtxxkkXm1XBKdCy_ZpZp6slcJoXYVwlwC4dq4kEAky92EXFsY8HY7S-CNgDthv8fj_ms718QsXs9pQJPYXX0AsvDbg5F6r0Arj65fbQxoPh2jZnRKE8IBGyY24L_UQNWpJuNj0ndVEweHfHnmFTRcpXnZwwVCSsqw1G8q3tkWYIngaeOsVViuyMOi4dBOaErlgLfNZI4nCHMXV1Lw2i8Gb4xbqr_PsJYfLDT478I32pX2cPHIQgwiWENVYJsSy5Q8L\",\"e\":\"AQAB\",\"d\":\"AykWQ3VANffNIbvOPYi33yd64a5QbxJ2lZCcuxTl2yTz2mG3kNcplupv9Cugafws24iY7ENnLS5dWgtxp0wjHcvgEvszTqfER2LVZ2T4e0q3NNJqp-9tZTr9k5-_npVen5PAmRAfyJ7PJK3APc78pq8iqMNrINdgdQFchhX2WDarjVccUWjZz0kqGENQDtyBC9jwuOYR2JAJ06qqLeBJUOY5RrMu86vywd4dJouDYb_6b3UmCqz-wMJ0M2tZmZbuLQ2SAw_CJQy0UmQh9hwoel5ow29YIcL-4xiLX62OWh04H4xmjpqRE0fpqc5kEz3Kt-uSpiYDaxA-PmnHuCPOePnhdhNeQwLX4ximM8jSh2dvSivTERDIvqimgKaykgWPMBhe1Et9vs1ChbWg6T78-8s7rLvAkPGh-tNrskxn6EOSlub_yCamwk9XUo7OZY3w6X-nTWTQwPBNnuzPcpFkFR_zfj0lp-fSKfuTkBx4Ra9pUgvqcok8KrTRmQW5SX4B\",\"p\":\"7AJKpcAUjMQ4v5KYWIyDOPX7kAYXRueuZyrn6aDlvnc8-QKa6YygWQFF257N2A_OC9n6mYV-o31j2EfhVUcvu85W0iRqrmyhbd3aMElz8XIma-4JpyZKQ5-i945BjbPI_ZM7pNxl64eRlPAwwg0pgid8CmJprf1pgt3OkjD6IM7PEGaZHYytAQuJEEkkeLL7immYAxb9KxGBJvKQ6NCnv3OJhn4wX03hmGH-jNp8f49RA52-zWU_eH1rZqcpym25\",\"q\":\"53a-1Fd9rwwsC5EWFwGnpB_-miDepcdJKEcnsh5FkrJnoMp1gns_2T8KRjMotCTO_ztWUQR7PdCfSpB2PGIlPBhsi1PV9FDWBgZSMJxOKddlZ-GxjqpjWfUpRcyjkHhLMj75JhMOwpI3p70I4kY_IHiXL1hd7wEDY3UJZA20r91KDV-OuyTvIZiI6TUb1hFY1J6kXfSqG5-cnmCU69zp-zCURtRayxyH7QRFj0v9zLISkuB_IPl7iJxqgbNuleTj\",\"dp\":\"kiRhIP4uO3SOR2J5X-uyniUD341GAKwaPNw-u1bcrPKdGPzZ_GEOMc8t-O7_PBmdV41lNoeJgad1mkn4aJwqHLuK25mdTeEKnUPRhjEV0J8E17SQ2aZGOlWxzmWShjKb9Rmkx1OK8SwDpByPtLn9yBC3KJ8EHa9cFKNQ9QnK-WHWqqs9iSTBRHJmL2V7Zho-1NjKPq-PmYm_VeTCgsgh99WNhXDCd2F8nqWfwIzSpxKR8hFOQ1W81dmkFe7RW_5R\",\"dq\":\"Q-RRrwkGpYylcrMYzqC-omZ8EItpoyikLbtJSnaUo6XOvZwFAcPTA475HYQuAUD2smieNd9hos0JnB5pf-at00W6uNdbX3FChbve6cE_MAitBt5tbVJPF_jQJVgT9fFC5TcRb3iRkMLArmPFMlG2fHjCp7F8w_kBHHAc1AstH5SB_xAzVnNL7QfHyNe6FX07GAp8Xc7BAp87mjzsEY7X1sT2CRyKkR8KQ5xIJvL8O8lTp19QCsUC1hxDJU4TNsZP\",\"qi\":\"MDhEtHBg-lfk8a4K_gJzRJiqD9Wkpo07zL6AH-GGUh0An6QkOlacZfFWTpboGDZMSifPl5Ie_aEEr8YFK3W6TxTFU1Fx-A8ne8q9srASerMAWGpcK2q2PQ_3z-d6KDQ16XUplbmRZKe7L6ufvU6YwGvpdbY-RNZh6psw3Y7FBYJzU3uProbGZRrVHqux_No6Hxz4qX16m-QCWEhUfbgIzJMY0cKeHOpHzjaeEsKfs9OzCsRhn7f8Hvserl5puE9H\"}"
+     },
+     {
+      "id": "kHJBPUg1BbjnrOynEX9Q6A",
+      "setup": "{\"title\":\"Payment preview · Revised\",\"intro\":\"We’re testing the wording on a wallet’s payment screen. This is a text preview. You won’t send funds or need a wallet.\",\"task\":\"Imagine paying a friend for lunch. Read the payment preview below and decide who could read the memo.\\n\\nSend 0.05 TAZ\\nMemo: Lunch on Friday\\nOnly you and the recipient can read this note.\\nFee: 0.0001 TAZ\\nConfirm\",\"capacity\":24,\"reward\":1000000,\"memoTest\":true,\"closes\":1800132522679,\"claimOpens\":0,\"claimExpires\":1801428522679,\"questions\":[{\"id\":\"audience\",\"type\":\"choice\",\"prompt\":\"Who do you think can read the memo?\",\"required\":true,\"options\":[\"The sender and recipient\",\"Anyone with the transaction ID\",\"I’m not sure\"]},{\"id\":\"clarity\",\"type\":\"rating\",\"prompt\":\"How clear was the payment preview?\",\"required\":true},{\"id\":\"notes\",\"type\":\"text\",\"prompt\":\"What helped you decide, or left you unsure?\",\"required\":false}]}",
+      "created": 1797540522902,
+      "example": 1,
+      "closed": 0,
+      "publicJwk": "{\"key_ops\":[\"verify\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"qNj5Yehlm59S7RtHBXz_cwlXzLSsp2yx4_NUYLKYSjOkLVgCjbx5caFBZFSaE3G88W8vKteluy3oQ0zvkCURGDFJ04pTm25qO_SWoWoFEN7XamUATJyswwKLofaI5lQ3_gxexM4ecR1BNGk8cL5_ABTokdFS2Q-HSPZtxgO4U2IFVfC2vmViOp1OaiL2NuCsqIiePqwbrttJRLuds-ker_wWmk8Ubj9gsyQc6FOcuB6wpF7zuJN37-U7pUdEardPICwxxLj-goDycif8bZq54BZegmIhMO_8xi8jbDvqHI95n7g4m578LDZ3MXEZJFm1J3NwcgBhiN3zXvVQineVvv4adRHewzVuefUwVxFldWm9tu4VIL8I1iXARXDLogwp8oX_2w_7wFjNtRqZs0RpvmWUSIYFjjuCL_IYz2CvrTNE6iPN89pvBSRn5fpCOD4iaQ2OxTDj3q1hnnEgHcWpbohs6pDwjKmrM4Hx3ELBd-Hew7NvEQpJxgoDyzjcDoVB\",\"e\":\"AQAB\"}",
+      "privateJwk": "{\"key_ops\":[\"sign\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"qNj5Yehlm59S7RtHBXz_cwlXzLSsp2yx4_NUYLKYSjOkLVgCjbx5caFBZFSaE3G88W8vKteluy3oQ0zvkCURGDFJ04pTm25qO_SWoWoFEN7XamUATJyswwKLofaI5lQ3_gxexM4ecR1BNGk8cL5_ABTokdFS2Q-HSPZtxgO4U2IFVfC2vmViOp1OaiL2NuCsqIiePqwbrttJRLuds-ker_wWmk8Ubj9gsyQc6FOcuB6wpF7zuJN37-U7pUdEardPICwxxLj-goDycif8bZq54BZegmIhMO_8xi8jbDvqHI95n7g4m578LDZ3MXEZJFm1J3NwcgBhiN3zXvVQineVvv4adRHewzVuefUwVxFldWm9tu4VIL8I1iXARXDLogwp8oX_2w_7wFjNtRqZs0RpvmWUSIYFjjuCL_IYz2CvrTNE6iPN89pvBSRn5fpCOD4iaQ2OxTDj3q1hnnEgHcWpbohs6pDwjKmrM4Hx3ELBd-Hew7NvEQpJxgoDyzjcDoVB\",\"e\":\"AQAB\",\"d\":\"AdBS3XphnQpZGbLxUF3HYLT4_Hn0YNgKESjL_z3r5OApI1OOs3cS1uWkji9aeFsAbJeFKjCm1xvnItHwwNulE110LZGO1FybR4mZFKLO6x95sOrk1e3Y7T9ZwKOlVNQSxefcHMEaEpz91lJLE-r38khHN0nIWgyQp3f-NeJUWJD0_bdYPzNXmsmVzg4SFwTS1fyhtoqiwX4Zi2N4jjYy3jEXDRFMZuLHZyU8KkK7rD6oJxveAl2TLECKI3xgf8T4UCeT6p7ACs1tAvcS9yf1YQh8bjqU-ZkrYqoWNzdvdG58UEYvjiNQmD4xAKUWGYxlBEAGVxQRuLeH4IV73jX_W_GAJyhN1QiaM4BhY6is6ph4QUVUCy58deL9l8QhDIhP5kUD0MvYO95X5FngAvN6rJsWrXNeBCbHqNHvF_Ngt0Pfmt-3sG8mX8MPOJFe2t4LcTik5ljPNLZJXu-K_H6HxlfwfkpRzBfJiWi3d0GtyNXr8ifgft5wEFBYcFN-NiQB\",\"p\":\"2To1pMy0fZrlRoT3twEZlGj5elyhAJpgl625rVFHkLuC48sspFdjfYh1F_B9y_7ocx1-WBsK1zO9nnpMBfPm6bplYJBvT6OHjdklxp5B05WpSb0Nr_nfmGhAPQF31CoJk6JJl6JurctUAsEMm0JcBdk6pCygoLYlAoOvZpdjug02clkt0mVbExhuAkKIhDjISb_F7nla87OJ1Q-E2THZ-xSpDLWLcYfqz48ewLvH-kGL70CiRgGxnzsd-YOOGDFV\",\"q\":\"xvwkDX-vRdHBZFU5uHIoqYtoaGFtNtPMPfhdoq4G9U3f6ZAEk1Oxkge8tGEQNInd7K8vhKf09B5bjROacmGoTyI3v_nNgq9FbhRx0puoQsdoKECNEsJh1TZqqrfCG-8Pbo6XDzAV528EWm88yxowmVycWuDcYCP6afFaLbSwzpIaj0-C_A-xbp3M7yOSWA6xqXRJNKQPoykV4zsW5AafIhoBmezRUdQRaPKBqagM8KRnKlS-tCYSyZGIe-ozL7Q9\",\"dp\":\"GLu9--Oq8Vo_nMXrBpVDelhxf3Moic8KDHslVwyYH2yaPKGXlaa1l0eAPZeOWznM8b578kAx_crQXkkCevMIabhlbpdDdUfjWU1ONc0zJYo22kSCWHUU9l94YPnX0PpwWLTzuCYwf-1UxXOBofPuUmQnfyXtrB7RG_YudHnsSvTSLDbnNrt_oS7455z3ukZU18DUIpECwBjDKtU3hRtd_G6fyOiq1eRp4fQjxkIbRO1Np5IuZ9YtiTnL8er-tNZ5\",\"dq\":\"jUdKRbdJd5YE7DrCf522FyKe37WEuG_KTJmBydYrpJFFEGyrgvriUZ9isONVgSf9xGVhpJsnhQfk0pZ_iwShXoYZ9RjkfAv7jLvBUNoprjgsUJ_8Sbxvf9ViCJHtpK2oVEOzJxpqAubEvXzLOhz_MnQZo0CR10TUL9Inx9nJyvDbILNAebyeqr4pWgT0i8brBzhEHbb6T0sFek9i4kV9SNYUGviUabfbIJtFynJBtb3Uba67s-ZwYmMM94YCD7W1\",\"qi\":\"hlD2jTxm3O9sdfPk5VfLQEIVWWiH8FXaiCAIWxDWgGiG9nNPPIXvT2V-xCb_J-JrUX-h6z_GDVF_Ipp1THKGGOFStVlzB5IyJ878fz4LQgvbAbLHw6LPhcoOjvCTsww2n-rnNNPqFdXuuAbO5gz8VOWL48PR3h1IJQR64KaTN_OvnTYstE-BX9tanbJbRbNwamWhkUg4PP2SxHsF4aTjwLzwSTtdxs_yCxDBuWcrMs6-6jTC0a33U2X54t_xfqj0\"}"
+     },
+     {
+      "id": "iKb4darg9TOK7-FU_CvLQQ",
+      "setup": "{\"title\":\"Synthetic migration · open\",\"intro\":\"Synthetic migration study.\",\"task\":\"Read a synthetic screen.\",\"capacity\":4,\"reward\":20000,\"memoTest\":true,\"closes\":4070908800000,\"claimOpens\":0,\"claimExpires\":4070995200000,\"questions\":[{\"id\":\"clear\",\"type\":\"rating\",\"prompt\":\"How clear was it?\",\"required\":true},{\"id\":\"pick\",\"type\":\"choice\",\"prompt\":\"Which label?\",\"required\":true,\"options\":[\"Memo\",\"Note\",\"Neither\"]},{\"id\":\"why\",\"type\":\"text\",\"prompt\":\"Why?\",\"required\":false}]}",
+      "created": 1797540537879,
+      "example": 0,
+      "closed": 0,
+      "publicJwk": "{\"key_ops\":[\"verify\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"sNuRwGYL-h6NFE9VcX4qv6woFsvOyWvAVfARL6lVx-LReWgeowdkKkBuXDrK5RmBsxSsIIJCT4wKBg8qkprDjvL0iRPlx6p3nKEDKO8x_n51BM3gKtlfczO_9PEcmRWMty0SyDfbg25QzgJxzKzdeR8k5Mtff3IvkDw322G7HpgMaP3SglMD46LyybNcjsKbMDuXogZrmRenkgov0_qVooao8gpz2ezAVSC_QcdSrkvcGZxz3Z00xskOcdi4WLtlwP6Y1CZm-r-AKtKd0H48QFjpOH05tCBZXeVMo8tY3G_d2oqgwz7_pWnHPZNDridfT368u57e4mBw84Q1HISlt3ekxyxTdiOh0b1QCj3wfZt7SKBwmwbzzlBVYpKI_fYuJb3cKv_nRbvY-mkNs5sMJ5ZOHAk0eSXPv5rMUYokAI0vpL--GuHqxwuwdR82YgTBXAoIpr83tI5GMRYVl-z1EF374GdEULKEGV3WtOcEzVgaPGW3t0X4nJRgx5eGuaVP\",\"e\":\"AQAB\"}",
+      "privateJwk": "{\"key_ops\":[\"sign\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"sNuRwGYL-h6NFE9VcX4qv6woFsvOyWvAVfARL6lVx-LReWgeowdkKkBuXDrK5RmBsxSsIIJCT4wKBg8qkprDjvL0iRPlx6p3nKEDKO8x_n51BM3gKtlfczO_9PEcmRWMty0SyDfbg25QzgJxzKzdeR8k5Mtff3IvkDw322G7HpgMaP3SglMD46LyybNcjsKbMDuXogZrmRenkgov0_qVooao8gpz2ezAVSC_QcdSrkvcGZxz3Z00xskOcdi4WLtlwP6Y1CZm-r-AKtKd0H48QFjpOH05tCBZXeVMo8tY3G_d2oqgwz7_pWnHPZNDridfT368u57e4mBw84Q1HISlt3ekxyxTdiOh0b1QCj3wfZt7SKBwmwbzzlBVYpKI_fYuJb3cKv_nRbvY-mkNs5sMJ5ZOHAk0eSXPv5rMUYokAI0vpL--GuHqxwuwdR82YgTBXAoIpr83tI5GMRYVl-z1EF374GdEULKEGV3WtOcEzVgaPGW3t0X4nJRgx5eGuaVP\",\"e\":\"AQAB\",\"d\":\"Kfj6JsixJ_uPLNZFJ2mzeIjBfOOCoH_fhiWy1nZgIs-cOi1xM-zBo1tmNaJIW8XJZ7hMv2xak2lfSZ_Y0TFEnwze5xdfTZsRxwzZZKIb4dOeLvUzMcgj5IHQGTANwvD_08sxLW5APPl12OZwnowaBbBT_66aa_MsAZWhBgI0N-cK7vHqPz63ahNWfnMAUOszjGdgLbZLW-pmvPyI7EyIrak6uDKt2vbakHl0moZVA4OCaVudjedMyq6VrIQr__b9IW-7mASH3x3lJUQZ1qzfGZprQs8vRvP7EpVasmLG-1AKh5_yypshubwLdcvhE0g_5k6jc8GiSHHhswaGOB1PGHz_jWLT21b07iWVqzBFRH0qUPDblqSx1PSusQWMneZiWyKQhDrbwu7b9DgGYlOkPdoYQnLyTO0vpaZ2t4gGQetOJ1JDguzvQcrQ0Oh4_kfnnxo5kGyyIctfXGtgzwzV6Bg4sOtgpBY20TiZHdQnRFl7XKmdA-xB1LcEYEX5Wy4R\",\"p\":\"-I5l2EBVUPhrpbEwLyCC2Z15jUbfrTBYkIlTvzrtoHVv8atmBxzvThiHS9-O9VsDWkJZyYXOigdIw9xEJGO-493-Zy5iUbd81Nedf1BbgvUk2D_iR3Twzf5OSJDZQtWcXcqGEvkaRQRBPLJln71uYTYFonlwoAFA2g9UVXoWv6uyzaRxUCKB_lqbTcbIE18ELdIr9dK_ECqE_ykl2iQ9Djiy2bvXrkZ5Wa-ih87GuzSI2GdVfA3LhtYvsSIrB-RR\",\"q\":\"tid7PHunMZQ_3O3CvsJNdiVg-7twtsjcycOcqLoJ19CPNlzhmTt606va6UcG9UwhQT6QJycxitFsPzkNA35DgQwETU3sCYGcePvazlBBm78WYsMwHQDIiQgB_NQXhBqMox_GIsSxLGxCowqhWz24nKeInbgk1B94lrgkNwpq_XyypMiccZjAaN1IR-fLDSH98qVv7wdXFO4gJvnk-ma-0t04vtcMfOnkOg6RS8MfHF9ej9VfVXnNr-t8fcaqQqef\",\"dp\":\"HZQcjJKDVKJrdQlT-Ze92pXB3E0d2ydQssqU28Hwe1LeYn0KJDiORdXna-ELyyjsijYxJyk0PfrF7wDsXwQ7uDQ3zSGY866JPW73QCpY6Ymwu8dGb0h8S5dCy6HpKOnwtLygHevk82ehN87nBw5s70aVfxNCktfzVr_SQmXIBUEygwRZs7aXj6RKrQPF1YBOKAHF13gf4pWcxByqc34ygdm_dufCr-uVD1Y2WkECJ08GJfKOGrgtizs767FsO4Ex\",\"dq\":\"YutR62ijRTNi8xFTPtC5zD1ES7Bg54JxFEjcXGybR84E19rc0KASdbzQJvrhdnifXpUhJ4ILT32nMTZEMO9yrTPfajO0yPzQAouTKZM_7dp5x6yEBlwUiwYEPk7XbnAUi8mHif4S0TMBhRUSxz_fb4Mzl6MWrPNiQ0dAs3s-2uXLBd3Dx5TSeKAizpm8FSeuhwT8omv0CHPAlioDBVCitFRaqpiSOYuy2yxqDyCpVnkcGzQej4aUAsL5Wjx23be1\",\"qi\":\"j79rUcFXx965YoUxRvQHqM4S2qjiq_aTDFV8Dzp5tK0ejibUjehLxnP3JsHy5jcM6anDXknlcWU05sUGgtC4wYNcpVoQq1dWe5Zj8YtmSWMncQ-r2rIRB8WluiOihf1nL05Agzqw5SLnTh8b7rOgiHPunwG7ixrCjnwHUiklIzt9fI2FOzwACvD7szB6rsq5V9ePznv4z5IBrqpwERjZppy_o-LzWVBS_gShOzgcwevP3UXbQOK8rkIJLdEUhcpp\"}"
+     },
+     {
+      "id": "G5JNCwiVVmDzvl_dHVbysg",
+      "setup": "{\"title\":\"Synthetic migration · closed\",\"intro\":\"Synthetic migration study.\",\"task\":\"Read a synthetic screen.\",\"capacity\":4,\"reward\":20000,\"memoTest\":true,\"closes\":4070908800000,\"claimOpens\":0,\"claimExpires\":4070995200000,\"questions\":[{\"id\":\"clear\",\"type\":\"rating\",\"prompt\":\"How clear was it?\",\"required\":true},{\"id\":\"pick\",\"type\":\"choice\",\"prompt\":\"Which label?\",\"required\":true,\"options\":[\"Memo\",\"Note\",\"Neither\"]},{\"id\":\"why\",\"type\":\"text\",\"prompt\":\"Why?\",\"required\":false}]}",
+      "created": 1797540538115,
+      "example": 0,
+      "closed": 1,
+      "publicJwk": "{\"key_ops\":[\"verify\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"w8S5wl9uQbkt1EyzhhlK-HbksNRsriKBWGr34bNhCMwBwNVrAAZqIAscVnRlx6mpZRL2TVWf0ovYQMOytB4lLoRM9aMRO78zM8gywIkIy7crLvC0j9x3z-hrhEyp5WUGCHhCNjRHS-lEmJy6dptapMKtXaN8HoVMNV_G-6nSUpWmDzDN33OiY2tl5HjFu0H9rfFm5wBBCBSv4kmCSSI_pwJACfCH5qRqAqBdvIRvsHyFd8m86EVp93zLc8bJBmVsJ-dnv8LRmrz-nwuku-jcY13VTK3mcE7hz_lzl2EJHR0ZkbLEYnXT9clXDa6sVX9wYmDer_4toXfsl--vecE-M16mRk-NRKTcseljzmRVASUwoRG97Xcu811gaqkFGCF_RD3hJ5ScvmOQ-XoGD6e4PtiVK2bvEaD3bPw2iaAccWrkZl7BM6_uw1ONaIhwUJjQljdoWdsKKnZ3pwyKiy57upqI7XdMqkGTjKCt_mvlTPXvmtw-8aVTtKWuyUs5eWE9\",\"e\":\"AQAB\"}",
+      "privateJwk": "{\"key_ops\":[\"sign\"],\"ext\":true,\"alg\":\"PS384\",\"kty\":\"RSA\",\"n\":\"w8S5wl9uQbkt1EyzhhlK-HbksNRsriKBWGr34bNhCMwBwNVrAAZqIAscVnRlx6mpZRL2TVWf0ovYQMOytB4lLoRM9aMRO78zM8gywIkIy7crLvC0j9x3z-hrhEyp5WUGCHhCNjRHS-lEmJy6dptapMKtXaN8HoVMNV_G-6nSUpWmDzDN33OiY2tl5HjFu0H9rfFm5wBBCBSv4kmCSSI_pwJACfCH5qRqAqBdvIRvsHyFd8m86EVp93zLc8bJBmVsJ-dnv8LRmrz-nwuku-jcY13VTK3mcE7hz_lzl2EJHR0ZkbLEYnXT9clXDa6sVX9wYmDer_4toXfsl--vecE-M16mRk-NRKTcseljzmRVASUwoRG97Xcu811gaqkFGCF_RD3hJ5ScvmOQ-XoGD6e4PtiVK2bvEaD3bPw2iaAccWrkZl7BM6_uw1ONaIhwUJjQljdoWdsKKnZ3pwyKiy57upqI7XdMqkGTjKCt_mvlTPXvmtw-8aVTtKWuyUs5eWE9\",\"e\":\"AQAB\",\"d\":\"BfsP1yR6thPN8F8vTQ2FqPcOFml68EvzqlhkPipjsI51wqbsEXb6TYQ0lEVfwzyHhT2FAq8dUzDJOI5-xy1nlePEhR_7W6YQ9QgTJg1Zrf2PANL2NTHqg1KQQrbj3T_1MfnyJ31FebtErvcUyqEe4QsyG2FhkWSIA9ZrLUH08xrV-3KFsf0MOdM5X7duO2g984JjnvMdSX2pgBu35chf0oti51rVKaKEVMdPVDFlYLcnja8_IyDU83ksYjS-H42mggkttdWppIHErlaztr_nX4_n1oK5ouasbItzkxXyuoudi4-Kfu1TjkR2oPI8UJZAtCtYAIdtbRfk2591qzXLaHr1ysqB6Y8n3J7fbELMTKjLFalSYTWw2CvD0Amd7mjXnvbEq4pJV1e4nTQrcVCSjky7r0Ld2_4WS3jhx43589E97so9m-EP-jvEuybjxOvAEOV7ukkkT3Xb-_fT_cNfL0G7KLPP7775GhGpUC43xZRMbkaE08cqAJU_45giUqYx\",\"p\":\"9hkziWOWNsoxwV-QHo7tQ4sWkSMlqJCzTteB75xz6BfJ-EbMQN3y-IW1bxu_mDGkO4gsG85EetneKC7jN9cOfkStYgqrk-KDWu9cXy1sOD34LOTitOIPqajTEQTMXizWOz-9fkaYcEAAyD0cHwYs7erDvqSP3Bny11vAk1eHSBhKXCgZA2zz7oTzmVO4vpyCuaAzWT4zA0G0e_vQuqK6_Nxi-QqR5aXhZiHfaJv3wucm85Tb6nXqBz5qnZWK1HcN\",\"q\":\"y6Ug7DItF8eB7mEtpmHtz8pU6VWU8HC2gm1ZMzfhjFumvZ1x4S-ifarulcZwbbn1JEOTPKEmzBAFJsyEffn84qGHe9zqh6_6lXcPbYyyhn4JAN_VQ9aTFCe-4J2lpIkkpt9VNqFhEnoHiTqHlw-23qJRNh32r8o_6VkHuH5CKqjYUVI-VB4zBWBKvJE6tGj56FW9A4Tfg9vzIeIbICOAHaThb3OLyk2hNAWBjI6xLqCFLwYwel8M7sDyPlyklwbx\",\"dp\":\"WicRQhtBRAD-CSDA4vDo6f1h3vlJKl8X0KIR730Y2MUeL91_paOpBnG07Wb04QQObeCMiAMgAwEc6QuEIUie_pKaEXhnMl2gUQeuhw9UvaW17HxMsIa_xh8acvmXBEjYkgvflwq1fSl1H-WDD7praxy9aHFQYgj_dPUfrto5rKd5Vhk6UI7xLUd3FYwd-XXMTcPqC59FgMPpIiI1bKmAZnE1sJW2rLH_yDJQbTn1oWicVE8L4PAhM1YiKGhH211h\",\"dq\":\"A8p7Jmp4tGyeWpWsh-Bi0O9vTTiuoRs4Co2Gj5GGvVonbHg12n9MgxJfhqI_DYvcqGQppYNKeZoCvoooHUA-GOnw37lpFEWOYKHqw5tO53oJKN8B1VV1P3bN8th8cOesqv6VU4MFj5Z99WwFgiZkvRhAcsV0Bim5rtpdbm3LRYgHHtxtFJvLT1pPidsaQKmDnXObJSmgD5BUoljXMG34wJSFLdH01DtFuPYxRzCQ09FhKVLwLBcA4qDs4YRP_A_B\",\"qi\":\"QADnx9OjaJ4kfd5ETaUb7H3HUkHOveL_5b2SJDU-XXOt-9WXUq2KJWj2fvKOcwVRPVUyORNQvugPziti1FMfSqsyyQzbJuhz7_FghggAW0z7U8pi_o8I8h39SNGhGn7XZDCCiqX2SqReJnqMeRZNcerXFejqQXbB_Gq9nApY0qcSTQyAbcE3o5cHVjcX6BsUAYyHtHO4QxisLK6sE0DOyHVZWuwR5p5tzl6Plk5CYcC-PeHZ2B8MqGos02Dqs3An\"}"
+     }
+    ],
+    "invitations": [
+     {
+      "tokenHash": "x_S1AoRD6H_9LzuDVvl2pSvWJF_9pmtFElOiBNhkWZI",
+      "study": "7iIVESbIga-L_uKwiDaNhQ"
+     },
+     {
+      "tokenHash": "mMJg0zs_3G5ao3-0WEoEGMsNQfLaiAXqCne9A4kmfKU",
+      "study": "7iIVESbIga-L_uKwiDaNhQ"
+     },
+     {
+      "tokenHash": "aOiHuFOb7rHwFNrrC1LjrzotQe_gKNgBnkdeJmodCmo",
+      "study": "7iIVESbIga-L_uKwiDaNhQ"
+     },
+     {
+      "tokenHash": "x646Sa-RV8DmJqtMhjSrZesBJ16iq6HV8v9g2QnOB6c",
+      "study": "7iIVESbIga-L_uKwiDaNhQ"
+     },
+     {
+      "tokenHash": "D-n8QCGZIbfw4RGH4qYfClkD-k3U4hfSYQLWHI7nfa8",
+      "study": "7iIVESbIga-L_uKwiDaNhQ"
+     },
+     {
+      "tokenHash": "w_g-H_qmYE_SnXyuJEMcArO8tVwqXfc1JWsQi6IutuE",
+      "study": "kHJBPUg1BbjnrOynEX9Q6A"
+     },
+     {
+      "tokenHash": "UYuF_5umZvdBtu-UioutTMF-Z1EX9jkUFi6dOQUpjEI",
+      "study": "kHJBPUg1BbjnrOynEX9Q6A"
+     },
+     {
+      "tokenHash": "QjDrSAFVjvXAaIryazzExWgnJR7hWhj8_M-_V0tffdA",
+      "study": "kHJBPUg1BbjnrOynEX9Q6A"
+     },
+     {
+      "tokenHash": "HB_p8w_z9pCvsEJbD0tHqmOag2A9oZlP5dD1XXCjKEA",
+      "study": "kHJBPUg1BbjnrOynEX9Q6A"
+     },
+     {
+      "tokenHash": "yFXhGzHtL-sgvokzEvj9ux1fGWLbXH5wldZ93ZRgphI",
+      "study": "kHJBPUg1BbjnrOynEX9Q6A"
+     },
+     {
+      "tokenHash": "uHFkjpjF_CtxQW455pfmdXq76qNl62AAXA_lDzN-ARc",
+      "study": "kHJBPUg1BbjnrOynEX9Q6A"
+     },
+     {
+      "tokenHash": "vLiVJfy4Ee1LxYnluCCyZH-Az97i70y0DDIbISQr3qg",
+      "study": "iKb4darg9TOK7-FU_CvLQQ"
+     },
+     {
+      "tokenHash": "nQOKxfWzDYuMzpuX82JrmVPWATyY7AFmHRcnWKNIuQE",
+      "study": "iKb4darg9TOK7-FU_CvLQQ"
+     },
+     {
+      "tokenHash": "5VWL5d8P9kxUdFNxWqNzDYB0WjJCmI62Iu55zzbW14o",
+      "study": "iKb4darg9TOK7-FU_CvLQQ"
+     },
+     {
+      "tokenHash": "VYbRQv-EXSuCkzQ9YPTjzmX7LE8wd2fONEfi6h4yAXM",
+      "study": "G5JNCwiVVmDzvl_dHVbysg"
+     }
+    ],
+    "threads": [
+     {
+      "id": "oWVB8XozRaYSdGL0eAlOfg",
+      "invitation": "x_S1AoRD6H_9LzuDVvl2pSvWJF_9pmtFElOiBNhkWZI",
+      "returnHash": "bXQH3e14ewcE6LZP5kBQYLGL6B4deLJBEmiMS6hgoPU",
+      "answers": "{\"audience\":\"I’m not sure\",\"clarity\":\"2\",\"notes\":\"I looked for a lock next to the note.\"}",
+      "fingerprint": "HBr2-s8p8PvL8HtjVyNfwlAJ3vhE15bxgo2L3H4I2cs",
+      "reply": "FDgHUPSVgTk68pa_ogQLuk5NJOjRJ2zeT6w-TSUsOrNrOk-ojZMbC2TejpcOLlr8m42l3NLf07MRsVGzMjqxZaFwWFcXG7dCpPeTcDQiILHxQmcy6hjajOLFOjVmbh_VG9iIDwSMmGyQMbcNa2FHF3rQNKLvqxlSsDBdYHxQ2h-OPYHoku1Vc-7flYSyOoiQGXOfqAodqd1zIZdC_3jAnpE54YqRnHPTzUktzUlfPwnro3uw_cqrYtJ8g2HXpCJgiw5VoNivoAxPMbJvfc2vSx5Zwfy8JYH-QAIDFwy1rFc3d3gBd7ZP3hI-mEDhse3a08u1Ls_6ln_pjU_i-pG9iNsH7aOTQb8gpzzH8_EvNBH3uKWJF7W_K7-6ufBbZpUm2ekpT0ElIBy8deoVSgKHz3wKTzUVCmuDpxer_R6scW_gTYfGoF84FwF_3vPX9bAR75qCEztE06_AFTLMECsQStlchUtHzuR29BenfvX4WVIphbEnG-or4V8kswyH0iJy"
+     },
+     {
+      "id": "U5p6B-6PmRX6QELeYckdWQ",
+      "invitation": "mMJg0zs_3G5ao3-0WEoEGMsNQfLaiAXqCne9A4kmfKU",
+      "returnHash": "p3Q0kv92LlChKay0jIlh9RcDnwb_9UM0zL16m7_lYEI",
+      "answers": "{\"audience\":\"Anyone with the transaction ID\",\"clarity\":\"3\",\"notes\":\"It looks like the description on a public payment.\"}",
+      "fingerprint": "5JHj3Ibyyaq3sd-d_VaH4QTEjDeAL2RSH9F0X0yGRDk",
+      "reply": "UPTL9S9Wf65ECB6nZfEuAm48NNZNGr1VL_LIfsUBQhkAolH8vdsk5QEyufuNF5xSJ0BWZbSdtDZPLo-z3AcuyJogy7mrqOXKPDKb9Wx7Gg2_cpaHx6fdHrbby51q-__Px2w4BaO-KLDQz_m9x5c-iEAMqFeqpe_YxkfCKau8Y-a1-xv9sZ-OB4gFH4YJ7Gt5xFYuyVd__dXpVTpYe8NlyOrWMa4ZAwW4yFtspgsqkJzY-I2eNTNfkb2RY6y9SpezVoqS8lUXszj0r_R7rpvSql_xUjlf0k9YLqYASAB89DjEuaWGf_idn9DaO7OCWOglsv9V2NS34UWovh_EN8OwmPlXCGnIkf7zaS5SMSrwErXe5HaetchRi1sUm3L1v-qlt_pyfedPVw2qBxkJGwbkuLO11Ev0UDzoCtJ_F4psIqej_1svzbwOhNFYDe0mO7fiiw-2TgGlSX7SOi7FltR_Q-qTdHqzq1DHLtRymwFkGBNoJWTK_e4lbSv7yjkI33AW"
+     },
+     {
+      "id": "IEpOM2aCIdowmy8vWgkmgA",
+      "invitation": "aOiHuFOb7rHwFNrrC1LjrzotQe_gKNgBnkdeJmodCmo",
+      "returnHash": "07shx20ZqmQqSOutYV6ZSOAF68y42MAQSOIofgm2urE",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"5\",\"notes\":\"I’ve used shielded payments before.\"}",
+      "fingerprint": "qxltLD1cb1hnQn3eXOjOTNplIHZryazAfM-6D2xo5Gc",
+      "reply": "1DmnsWtjCLZER6ep9hyBr3GqZ8yjYHJ7qmXOeTH-o51GKLnM8-RzWOTqT7cXR1Jzura2gmGKffpLR6OSlt5gaTQPYszA1x3LglpwOOMwnhe-Yf-sWBR4YPXzVqvANUTOSVLTUfM9h7A8s9o9Qb0qomMKjTwb7K579uoHvW5OKAcpZ3ZlNLUxtURjQNgNQH2BFUwFnIAHvl2-uKE8QvD8ltK3CGfQvTwFAWIw7uK406PZEF8ONtRXjtlm7wj_tXjeWkvgGMqrmwr71jccPJFxdAKSFG1lRv0cjGLAh5Vckez6LntEOS-CEMOTDzoseVbkahyfUYGGJ3Y1wTpGcaINLfxmPvnGnxeM3XkJve_ECg657jugz3KfAIq5xtYVjIuIZof-qMqxUykxWrJt5tU4prmS0tY_C0u0Pr_L3zgx_v2YS7rF2bm78gl2e2gMCAsqLvmq9UMHboXYSw_LIz0nTLTBQ-jHmGYaHfU2rpCfgx1YMtPTCrxYP3e7a7OSA_EM"
+     },
+     {
+      "id": "mLCRGV-wb-71JFaNorEnEw",
+      "invitation": "x646Sa-RV8DmJqtMhjSrZesBJ16iq6HV8v9g2QnOB6c",
+      "returnHash": "w3D7CH9F9p5L9MGtDdd6YLY9vdjREzv-JSZOlMwnXi4",
+      "answers": "{\"audience\":\"I’m not sure\",\"clarity\":\"2\",\"notes\":\"I would leave the memo blank just in case.\"}",
+      "fingerprint": "GFGDUOZHIpcfSECocnEGqiBy9ySIzLCP6lNbTuYVYHA",
+      "reply": "NYvrtH9pmdS1J7ovvZbFFTXfoHZGucR7L2DM-cAi00Y654lD8YTln15_DtlHjwSXM3QL2hEF1tD5jgEDBHEcHsATILIm95DmVl3da7pTLqKdI22Yy3P5cp_FEb6i6yOp9DBpNQsqf-n3dz3lyOXP7s4vyhxYD5w6R5F3OZbPUsTsE1gRTs9qK0UFnVYjmqFRqwGxWKi0cdKDv9oD6gc26bPYBRhqMqXASJHDjUU2CFqEMfvSJ8bF8haK0IFoHqhDRcTuNFv1B9CgQtOOJGmzYEF3_wqZ0p3jAcSUnADRkP5xdc1nZx6xH-z2EK-NCUxU08ys_jTigUbjX1Q-zScbnxz4G7985J71Rri6TNgbiZ7kvVfVhj63-CnvhvJ67DNx8YwCEnK2JQcVqiSHEHLnsbhi_4wI_X2AUCFNoQC6CHLHuXszmHV5jbPSHuZ9Bxrg7XOlpFbsW6_wzZatbAY1HOS-x0iXBMAkQQ1FQ8hePaXZLiXAOlHKpvqyPuUWZljT"
+     },
+     {
+      "id": "_xAY0pWPkcx6LJyMLO-w1g",
+      "invitation": "D-n8QCGZIbfw4RGH4qYfClkD-k3U4hfSYQLWHI7nfa8",
+      "returnHash": "nv0TPpIXWijHYq9ZA54RwvunQeBkdxso7sb0XwYZRGE",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"4\",\"notes\":\"The word memo was familiar, but I had to think.\"}",
+      "fingerprint": "MMdKbWXzilUcc8ae77VOA5ntAdFH56TqHCt7Wm4e5X8",
+      "reply": "KK0dmYxQpgD7pE7oX-vdbtXVwyAhtJyMtDL_1vD6l2RxCrgxl31UoCqf33pu_6eFXOEgTPi28hSi1kyGaNzyG3HeRhu_DF5yAwt_PGpe9KOc5XZk4-XqjKhhSyWwt1u8bcbK7VNkrIsyJJzIwaQy5YqWcAaUjnVd_r8cey4-VeAP4901Jk9FEb7qCQtDiNvi0aPbOnBPW2nR02KsqwQz730c2w7IXJr1_hbgr20JkkaEe9psqX-OB9YxJCo_38_jfU2DqW7U2TimX68s_QavK0gf9dVw76nPQQdzeIs7Yj3mf_4sPYIZloFOXHZwhQvEs6rUdb1jsUHJKcAr6iUP59EHAlY-NhqZpQ3Mi11oiyrtEBA2XsaGcyy5yiIOj-oxN0-Ep1BAiaAUbCtH9m3lBIgEAgTtf_-1cAFztmhBeJGLo8BEz6V7e6nXPJ3elOpc9_D4bEx-UrZVHXjgqSTRpVGZwEETivhNqyF23YHEp3g0yzhrR2sQ2ycKjor4nPhp"
+     },
+     {
+      "id": "o9Gtcbb575OKpHXzPyfbbQ",
+      "invitation": "w_g-H_qmYE_SnXyuJEMcArO8tVwqXfc1JWsQi6IutuE",
+      "returnHash": "8VRW6UL2g1jDhQrOf9SDzIyLPRgfw64fTbrFddKTowo",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"5\",\"notes\":\"The sentence under the memo answered my question.\"}",
+      "fingerprint": "YLQeN_MQyu29O4U6htdWUDaZ5PEhnKVj2vl8-QZjJfE",
+      "reply": "ijSFRFh1fnq7prw7SfhUg_VkZMpwOxeOG1O44N9EnRQi-vhUfNRZff6sJ1Sb6D2zaB7T8oGB40-6RjSrgvKB3E8UbhkUjWAD4IjoN-S-BBBFbb65BszIcUzXRG2-e769_UdOr8b26G2MI-KVNuv6nACSNL6BakjIowjYR_-WvKM-NLe-QPOnNzx304SKGjtvnEXECZNFdXyC59yWHhJPk84K1BBeluim2n84cPz_6rPnWeeNak54XILeOgpAMOR10NPNfCCUZGZNm_T20ccErLqvmLc7e3y42Qd2htesOm0Xce8FzQduex_KzDfbT_19DgInJVv5ntK3lpZz-w-v6VJnIFwGt4JQ4zksnG2C0chHiTbp3TxHtCALcQnGvPx7qP3raXTLOx-qk6qZfsYyJUkdMk-hQ4eIGTyVLY1Rqh8t1PacV9YgUy1j2XjRbbK2PTv7RxGHHshFz2hqZLhc77SFoMtQ82ecX9VFQJT_OmvvdfXaIJwqVkgdchnEpkrT"
+     },
+     {
+      "id": "ZR4KtwybzjZqujhslUUI6w",
+      "invitation": "UYuF_5umZvdBtu-UioutTMF-Z1EX9jkUFi6dOQUpjEI",
+      "returnHash": "_D_oYAtV6mmdOH00cKblaTBhKEL6gw0PqsaGnMD9Ea4",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"4\",\"notes\":\"I noticed the explanation when I checked the fee.\"}",
+      "fingerprint": "ufhs5wdvifrkXP4j009g_OXYR5enA71x4kEza3lzIKQ",
+      "reply": "UYR7R2DsBnv0TtgDb54sWfMSER5PPimD_R13fwqAf-rkGaqzVqO1ue6O2VtCyh6PG2Ddov8l5OKj6eTcTiiwadye_m7pPetH-0o5AQfsZjzT8NWgJr9HuRRdYgH5WMXiGn37e1VrepbINiSMNvzlRiry1wvrUEFkDv6H2X8Yfuk2DOU2ahEoX2DVLvvgKVKON3_ljqd_1Ak6nwvbLXgtKrcsxpMLWw0S-JWaok1Hjs0FF9AP0lR0cO0NN178sdZxqSA7U8iEHHYTt9uJZRT5xCI_WzuovL2uVvTHfe-9oJyQsLG8-AAdgiLoREBIQjAAob7kQUaSaUMMDsKKqo8fvMLTWGTHD1jCUW0bFxU1BXgAl7FsPpYP3XptnIq8Zs1W502YZLPsyDTJ5heJkaiqEJp9M-1QlhTwDyzvligrnMHIRbh4V66xBg2HhfuL0UQmptJ87lOF7HfY9TAn55gpRoFalDGF9CV6qm09ThU3SaICvxBzRbVfQQZKJu8IlkRx"
+     },
+     {
+      "id": "0tQMIuLvBQOs4ROsgNB1ag",
+      "invitation": "QjDrSAFVjvXAaIryazzExWgnJR7hWhj8_M-_V0tffdA",
+      "returnHash": "p5q65OtwjhhIc7c_Ge1qFUBi-HnetI3hWDzk9kbRQRo",
+      "answers": "{\"audience\":\"I’m not sure\",\"clarity\":\"2\",\"notes\":\"I skimmed straight to Confirm.\"}",
+      "fingerprint": "RypOIWuteZ3kU0H9KZjbyUayXs7haKodnx3ytXAS5t4",
+      "reply": "RoogCTNrmu_F4rLU4mIclfrGHksTh5fG-_cp08zttxry1EyEPhRkJm6dTHmvPOvBOVDdu-F7hUV-FKzVAxhrLZtGLBTFVFUOt8fPz8SCtBIAhgb_0Qb0fL_8ggFrUUzrHmyxUqrnM7uY1tZbmBms6tkM_A0F0LNIBG3cAmE4_COhgq8FagAN6KjWYu4mbset_LeyOewhT6tP_-quYq8xkpOdm9cMaxaVkr1TN0OUoSvnwiWIwUc3sByLYQyiBranuv1LROwvmu8Ncxhz-gcX-LSyolERmUk2Uc0qEswwWziJ92c4SkRFSo6lCk_Cb8aOMCyaAycOWZMtVwz22btWSK-fJJEGlPk3XxyjbPQztEgF0y2FJ5mBOUqFgytMwuJ7uGWF4x15O9w5d2DhGjoMxj_4dZAo_ok51i1JoHKoAva_7smevCXwe7oh_6eW46VEPxJ9RUCpJgPE66RsF1dyUUpQ-wO5eNiq-gI33CWDKveeEwFMmgQZpovSeibdlYbE"
+     },
+     {
+      "id": "DVzpN_z-mgHepxm2xTBezA",
+      "invitation": "HB_p8w_z9pCvsEJbD0tHqmOag2A9oZlP5dD1XXCjKEA",
+      "returnHash": "uGtSdEeFNQ-3UezD47iBV0EkSXXDe_9bR2ZE1rEFVGE",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"4\",\"notes\":\"I could explain it to the person I’m paying.\"}",
+      "fingerprint": "S1t7RxNEDIXWu5WbOPRpSrUxMjcg6G25n8XYgBpgCCA",
+      "reply": "bKxmkO5m8XgYrua8a-UydmbBhlzlFTw78gka3xMsr7WMj5CtfmnIqaT3q1SccCnkp5vvBLcJd90qQ34m9VRz_kNIvrc3A7th2X5c9dpwE4fCBj6Km0NFYTl5oLWebPuwdzCWXmmnPkWclnU3JKbgeXRvT5h9rf3JxGUUFuqsQ25G_tXgq--paW09e1l7xOib-eIwYMKZmwVgrrAWvsLlN6EpKMsOWLBSDfKCwyuOUIkNib5Dp5JQPuh2Poi5QIoV5u82gntk_05pOn-coR_jj3YZPPhC78Bn2E47JWsOKYK9tgVY5CIvW0adKJ9UOWMN4wJ6c4awOWXXCACIMAKwbX6Jw5Z0P8VM0SlGRY0hpaoUcrYC2O9Kf9-IFbZ5SgzRLdJcm8p9FavlamNwTVWpWm-M3g6VJ-k-iamt5_qiVcDjaKVWvgSjUTv5fZyu-fQhxEWV8PxlJsJtiUOdfwqW4t81cfCQPzjTUXJNuz4Srtwxb1C32MY9UijbMr9inmz0"
+     },
+     {
+      "id": "0_RCCqbWFhU934RFROjmtQ",
+      "invitation": "yFXhGzHtL-sgvokzEvj9ux1fGWLbXH5wldZ93ZRgphI",
+      "returnHash": "fODRul0mZT6Wi6jw-McYs98TWOlMkBvvSHparhDPgNM",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"5\",\"notes\":\"I liked that the note and its explanation were together.\"}",
+      "fingerprint": "6aIsk5kx_z1XHJSaz6L2GSp6ZEoMz79_Bm0FPHtcTDQ",
+      "reply": "T4iseuyCW3RdfQjPv516izW3VxcZ_ERdUFBDtaUpHksGfaC2fAgwLKzWQPOJ8zGjh3lezw_7nEg1D9lVuytZiR-bcOgsmPUPa4YLtMVP4QUJHsn-OU0suNN8K8M9utJq3roQIQA7ecCFjKuVLp5AujDju1irPiYdfeSFrvkrA0uwASOWwQo28nBEdZ86QRh5XXSRQuduGU0xBQ7Xf9KpT3ErbGIqajPWkc-MkSJ2hRExr_z3y1opzTBYXpB9bmpghvx__8GT60mWAnqAFaTSj2v5ShixrtM6xLeuKcWtW3aLR6yiObYBby_dBUIRZNLwnvqyeTmpCYQ1IqoZXuAJARKRs9_TpASLYeZYvivJwzYEBn4KlodkONQ5OLMTDvhdEQ7KW9vQD6p0aFUnPGd1Ny7DjLijgggvSuhfzYlfWblLnqQx-Eu-pIIWY4qHybbi8JgUitJDMyok0e1N82k_vf70c3QuEHS3r1rzKF4i1zU6fHfHoDQ8Vk0GeUKh4lu-"
+     },
+     {
+      "id": "uxB3-RFgfVSezaHmVAJbvQ",
+      "invitation": "uHFkjpjF_CtxQW455pfmdXq76qNl62AAXA_lDzN-ARc",
+      "returnHash": "C8hlVnIy5nZcGOl9CfkOYbTbUmsrsLQ1kUeq9A0HBWE",
+      "answers": "{\"audience\":\"The sender and recipient\",\"clarity\":\"3\",\"notes\":\"Does this also hide the amount?\"}",
+      "fingerprint": "OOuEl_4gEOsYt5oUHERLRnPtfSSojPHHn5rp2DllD4o",
+      "reply": "Q2lAQYFX3hj4Qsryk5qpq_hWZWcmiJLma3WLUDkR16jByLv7AGHayrdNZF9owQsgclKuKJcMhmQ56B53B8FinoGwwXyq9Oot23xB9CMG_xLYereoZpXZNfFbf_LZxbL1bGhgDp4ro7HNSVjN4XENWqPxYNqDpwxYb24j10d6qWQ_Gb5ro5LbTyxrcTNQ5FN7QbxU4H7NZ4K_Ha-sxVDBGovgj2tRYhZH522gQ5rtdtKdhj-hubG6CvkJDtgkVZmzb8HvJ24pgIC4UBau3uLyHrTIVqNnvh5Aat7QhL9iJm1yLwnEceVYOSHn8kP9zwWtq9lEgNuxwNN0u5WfOLSn8-9FcVYoyDSDhN7im1NOIUKyMPVL0Pq6UracXHkLeERrW1NxCDXeil7Lz2KEi4DoV9t6ZjvbN8KcygW77ONYwdt_zRkmpYKn5EeJFCBTD80ToMj1yzUFuGVwGOwy_Y6LP7JTmQsUiU-PJRb76qiK4_WY7H7LvrI-K7Z0MkQleugT"
+     },
+     {
+      "id": "f-9TN8W2jffi3GZl4PGxwQ",
+      "invitation": "vLiVJfy4Ee1LxYnluCCyZH-Az97i70y0DDIbISQr3qg",
+      "returnHash": "HEz9Vxn94TvgsaSacCfXZp4vj6XrXWVimRZkc2m7PdU",
+      "answers": "{\"clear\":\"4\",\"pick\":\"Memo\",\"why\":\"Synthetic reason A\"}",
+      "fingerprint": "wpaI0DsznDxge2r7xvt4u-dALgehfczR8KmVEkZ9S70",
+      "reply": "qhMoZ7_kQsADqwbmkhefJwKoLw0z8eDQADLIgMd4y5x_GQGUYEu2FR45Qs-9iEFzDl5xxvJr00GpOy3C89rT-NxEoNXQP1EdnjuCP1S_Bj3xzOkPQOJZBW3NaT9R2g7QsbcB3bDRYS-cT15a-2XDWiJRS-6iP0NBzrSqiOZ8l93IiH0aJp2JxzKzrmsf1TRvtNBr4lR6rhGMNlci0GFBoQzHV0UkWFS7KWpzjZE1pw6w_ktekHSHW4zGzLBAdH674tIECVjDJMdfyfmz3FWkL2ZFtsH0ktaIicYdHikkwconkfwLLqoR2FSrkXdUHuobtAxP0pvhmOLimEupJBdR-y0p-7zhH-k-OUxUH7qUFH4kfV7z0l1ncbYcyYaFUP_r0Nbc5F2GqdnEKp811SC19XR1tgYf1TEkVAYzRSWXEIkmkeTTxdejBYwrPhtB6Ofo1QR2k0whB1U_rFxuFDlIHo9O3_QorXczrg8RWaynpb6qAimwdJiOkOm552M3CHyh"
+     },
+     {
+      "id": "EPKJSQLWHinpOPlCDN5-eg",
+      "invitation": "nQOKxfWzDYuMzpuX82JrmVPWATyY7AFmHRcnWKNIuQE",
+      "returnHash": "bBPCzwd8C_rOihIsXaqeIhTUsg8IsxHf5HT92HEti0Q",
+      "answers": "{\"clear\":\"2\",\"pick\":\"Neither\"}",
+      "fingerprint": "ZaH8CEA0CPrJv7oVP6GhIKV97Oh7uZboV1JPgbH1q0k",
+      "reply": "GRmSglyCqlpvfg7rd9ehidm8l7PTfs2ylikQBtIxN8d66W1eE41W-8Q3Gdbx-odh6DLRac7v2iNYw5Of9bZuG0FGhguQIg4gV5In9wMD1Dw_hxbufgbQb9hS4KiYeBLWGX0dEAYcyGunxYkeuW5PEO4Lx791nckSDfdqqTjlBCOeBoJf0ML2EhTqFQipuQ8KYOpb_LggmPvaNhXeo6YGytaHlz3lW0PwdO01dbwreEgPErPzLSk3jkndSy1ShyAfVybqhqXH3T1XprkBSlVXSx2FgG0p4K2JmWIlYsy0KrojZleK7suHAkJdqZGPU_2HptX8gE_CpbAlIAZTHzU3sXkBDyQu5f5712qt0D_pFDviJ6UR04ggcQfdQWLPNo3poIs2o8npfOcVmj_phDaX3mdMqdDwrd9z6DCOeZJCmKqXdQCleieE6ZBD3G5UyTO1QeVPBi8QjCye1Kz__u1KvRA9cRDgIywW241kvthy57cvdMJeSLDNV2jA_zSdJGH2"
+     },
+     {
+      "id": "kgtqRlNix5550eqWH1R54w",
+      "invitation": "VYbRQv-EXSuCkzQ9YPTjzmX7LE8wd2fONEfi6h4yAXM",
+      "returnHash": "chCBmmNvb7N2soImcJ_7R6qj22KKuD0QIOovcqXkcho",
+      "answers": "{\"clear\":\"5\",\"pick\":\"Note\"}",
+      "fingerprint": "Z-13vVN9igRmNwQUwczOsWRtLuqiz8m9mrAzSXfincc",
+      "reply": "RMKy3_O72AcTfqnTp8jpC9Nqd-GkJVYqJZLE2sYbmjO6SEgwGraeVUdkP49g42uOyOK_YO7FciE0ffT_XE-S6nrhf1HCp6KzY9fQPcRtiseX5a0sueNjqN0u44X3xy-TviL11_U-VdkP8x8DGzS1ToyPwSkfRiSz3BFonP0A8UXWmfzKIqu1LuEd0vDaU3IJHoLOW2O_mF7M0vV5taAcvG-On0yFCu21sUND7zA1cENCKsJW4VE5mFMgn-dFC9pdN2Vk6Li2_e86lHA0Rz7q5pS-jXcr58lP0yJlUit7S7-IgbCeu0dNZCDBjLB9OmszJuj5_ht7q5zNKN-SXWhVR-mmb-2DviYsng9t9VnzbiTlLbJiHjw_0OF-54mTyjQN-wzUESkRFUbgejmpVn93Wy42lgMSKwPly2pyIGhNw877o7bfsWhq1Efc2Dkh513sAG4H9XR-trqDwDPFglSMrdXkgWtdbOAyXdoK2r4BP42v7oo06dYB5m8VR_qDs5i7"
+     }
+    ],
+    "messages": [
+     {
+      "seq": 1,
+      "thread": "oWVB8XozRaYSdGL0eAlOfg",
+      "author": "researcher",
+      "body": "Where would you expect an explanation of who can read the note?"
+     },
+     {
+      "seq": 2,
+      "thread": "oWVB8XozRaYSdGL0eAlOfg",
+      "author": "participant",
+      "body": "A small line below the memo would help."
+     },
+     {
+      "seq": 3,
+      "thread": "0tQMIuLvBQOs4ROsgNB1ag",
+      "author": "researcher",
+      "body": "Where would you expect an explanation of who can read the note?"
+     },
+     {
+      "seq": 4,
+      "thread": "0tQMIuLvBQOs4ROsgNB1ag",
+      "author": "participant",
+      "body": "I’d notice it if it was part of the field name."
+     },
+     {
+      "seq": 5,
+      "thread": "EPKJSQLWHinpOPlCDN5-eg",
+      "author": "researcher",
+      "body": "Synthetic follow-up question"
+     },
+     {
+      "seq": 6,
+      "thread": "EPKJSQLWHinpOPlCDN5-eg",
+      "author": "participant",
+      "body": "Synthetic follow-up answer"
+     }
+    ]
+   }
+  },
+  "treasury": {
+   "schema": [
+    "CREATE TABLE treasury_config (\n      singleton INTEGER PRIMARY KEY CHECK(singleton=1), mode TEXT NOT NULL, memo_key BLOB NOT NULL\n    ) STRICT",
+    "CREATE TABLE funds (\n      id TEXT PRIMARY KEY, modulus TEXT UNIQUE NOT NULL, policy TEXT NOT NULL, closed INTEGER NOT NULL DEFAULT 0\n    ) STRICT",
+    "CREATE TABLE payments (\n      id TEXT PRIMARY KEY, policy TEXT NOT NULL REFERENCES funds(id),\n      serial_hash TEXT NOT NULL, receipt_hash TEXT UNIQUE NOT NULL, address TEXT NOT NULL,\n      state TEXT NOT NULL CHECK(state IN ('queued','processing','review','submitted','confirmed','failed')),\n      operation TEXT, txid TEXT, height INTEGER, issue TEXT,\n      acknowledged INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, reset_at INTEGER NOT NULL DEFAULT 0,\n      UNIQUE(policy, serial_hash)\n    ) STRICT"
+   ],
+   "tables": {
+    "treasury_config": [
+     {
+      "singleton": 1,
+      "mode": "sandbox",
+      "memo_key": {
+       "blob": "cd8e1ce4138e2ce8403a651d0191b22a640a52c579a065139da9227c3ec4c3a5"
+      }
+     }
+    ],
+    "funds": [
+     {
+      "id": "7iIVESbIga-L_uKwiDaNhQ",
+      "modulus": "1WOKV26ukC3UGNzUC65vymDjeJRAA5PHClZoW9utBanu8f8bZliNjyDBviGPi8KCCHi8W92-C06741_rn8TbPDezvgzpR9f7joj_4mJtyJRZ5mfzQfS_Hlfy-asNoELHomKB-ShPqzu3xurKyPB5Dlx8dPGNyGWd_aqZ4E3T6h0gALPHK4-eRx0zA4k6PmPYATosFuPjgedPvxMfyn8VaV-E0KYP37W9UGfUN7xJ0-AMgrQWdYxVNcTTIaPJCfxtxxkkXm1XBKdCy_ZpZp6slcJoXYVwlwC4dq4kEAky92EXFsY8HY7S-CNgDthv8fj_ms718QsXs9pQJPYXX0AsvDbg5F6r0Arj65fbQxoPh2jZnRKE8IBGyY24L_UQNWpJuNj0ndVEweHfHnmFTRcpXnZwwVCSsqw1G8q3tkWYIngaeOsVViuyMOi4dBOaErlgLfNZI4nCHMXV1Lw2i8Gb4xbqr_PsJYfLDT478I32pX2cPHIQgwiWENVYJsSy5Q8L",
+      "policy": "{\"id\":\"7iIVESbIga-L_uKwiDaNhQ\",\"title\":\"Payment preview · Original\",\"reward\":1000000,\"capacity\":24,\"memoTest\":false,\"example\":true,\"publicKey\":{\"kty\":\"RSA\",\"n\":\"1WOKV26ukC3UGNzUC65vymDjeJRAA5PHClZoW9utBanu8f8bZliNjyDBviGPi8KCCHi8W92-C06741_rn8TbPDezvgzpR9f7joj_4mJtyJRZ5mfzQfS_Hlfy-asNoELHomKB-ShPqzu3xurKyPB5Dlx8dPGNyGWd_aqZ4E3T6h0gALPHK4-eRx0zA4k6PmPYATosFuPjgedPvxMfyn8VaV-E0KYP37W9UGfUN7xJ0-AMgrQWdYxVNcTTIaPJCfxtxxkkXm1XBKdCy_ZpZp6slcJoXYVwlwC4dq4kEAky92EXFsY8HY7S-CNgDthv8fj_ms718QsXs9pQJPYXX0AsvDbg5F6r0Arj65fbQxoPh2jZnRKE8IBGyY24L_UQNWpJuNj0ndVEweHfHnmFTRcpXnZwwVCSsqw1G8q3tkWYIngaeOsVViuyMOi4dBOaErlgLfNZI4nCHMXV1Lw2i8Gb4xbqr_PsJYfLDT478I32pX2cPHIQgwiWENVYJsSy5Q8L\",\"e\":\"AQAB\",\"alg\":\"PS384\",\"ext\":true,\"key_ops\":[\"verify\"]},\"claimOpens\":0,\"claimExpires\":1801428512869}",
+      "closed": 1
+     },
+     {
+      "id": "kHJBPUg1BbjnrOynEX9Q6A",
+      "modulus": "qNj5Yehlm59S7RtHBXz_cwlXzLSsp2yx4_NUYLKYSjOkLVgCjbx5caFBZFSaE3G88W8vKteluy3oQ0zvkCURGDFJ04pTm25qO_SWoWoFEN7XamUATJyswwKLofaI5lQ3_gxexM4ecR1BNGk8cL5_ABTokdFS2Q-HSPZtxgO4U2IFVfC2vmViOp1OaiL2NuCsqIiePqwbrttJRLuds-ker_wWmk8Ubj9gsyQc6FOcuB6wpF7zuJN37-U7pUdEardPICwxxLj-goDycif8bZq54BZegmIhMO_8xi8jbDvqHI95n7g4m578LDZ3MXEZJFm1J3NwcgBhiN3zXvVQineVvv4adRHewzVuefUwVxFldWm9tu4VIL8I1iXARXDLogwp8oX_2w_7wFjNtRqZs0RpvmWUSIYFjjuCL_IYz2CvrTNE6iPN89pvBSRn5fpCOD4iaQ2OxTDj3q1hnnEgHcWpbohs6pDwjKmrM4Hx3ELBd-Hew7NvEQpJxgoDyzjcDoVB",
+      "policy": "{\"id\":\"kHJBPUg1BbjnrOynEX9Q6A\",\"title\":\"Payment preview · Revised\",\"reward\":1000000,\"capacity\":24,\"memoTest\":true,\"example\":true,\"publicKey\":{\"kty\":\"RSA\",\"n\":\"qNj5Yehlm59S7RtHBXz_cwlXzLSsp2yx4_NUYLKYSjOkLVgCjbx5caFBZFSaE3G88W8vKteluy3oQ0zvkCURGDFJ04pTm25qO_SWoWoFEN7XamUATJyswwKLofaI5lQ3_gxexM4ecR1BNGk8cL5_ABTokdFS2Q-HSPZtxgO4U2IFVfC2vmViOp1OaiL2NuCsqIiePqwbrttJRLuds-ker_wWmk8Ubj9gsyQc6FOcuB6wpF7zuJN37-U7pUdEardPICwxxLj-goDycif8bZq54BZegmIhMO_8xi8jbDvqHI95n7g4m578LDZ3MXEZJFm1J3NwcgBhiN3zXvVQineVvv4adRHewzVuefUwVxFldWm9tu4VIL8I1iXARXDLogwp8oX_2w_7wFjNtRqZs0RpvmWUSIYFjjuCL_IYz2CvrTNE6iPN89pvBSRn5fpCOD4iaQ2OxTDj3q1hnnEgHcWpbohs6pDwjKmrM4Hx3ELBd-Hew7NvEQpJxgoDyzjcDoVB\",\"e\":\"AQAB\",\"alg\":\"PS384\",\"ext\":true,\"key_ops\":[\"verify\"]},\"claimOpens\":0,\"claimExpires\":1801428522679}",
+      "closed": 0
+     },
+     {
+      "id": "iKb4darg9TOK7-FU_CvLQQ",
+      "modulus": "sNuRwGYL-h6NFE9VcX4qv6woFsvOyWvAVfARL6lVx-LReWgeowdkKkBuXDrK5RmBsxSsIIJCT4wKBg8qkprDjvL0iRPlx6p3nKEDKO8x_n51BM3gKtlfczO_9PEcmRWMty0SyDfbg25QzgJxzKzdeR8k5Mtff3IvkDw322G7HpgMaP3SglMD46LyybNcjsKbMDuXogZrmRenkgov0_qVooao8gpz2ezAVSC_QcdSrkvcGZxz3Z00xskOcdi4WLtlwP6Y1CZm-r-AKtKd0H48QFjpOH05tCBZXeVMo8tY3G_d2oqgwz7_pWnHPZNDridfT368u57e4mBw84Q1HISlt3ekxyxTdiOh0b1QCj3wfZt7SKBwmwbzzlBVYpKI_fYuJb3cKv_nRbvY-mkNs5sMJ5ZOHAk0eSXPv5rMUYokAI0vpL--GuHqxwuwdR82YgTBXAoIpr83tI5GMRYVl-z1EF374GdEULKEGV3WtOcEzVgaPGW3t0X4nJRgx5eGuaVP",
+      "policy": "{\"id\":\"iKb4darg9TOK7-FU_CvLQQ\",\"title\":\"Synthetic migration · open\",\"reward\":20000,\"capacity\":4,\"memoTest\":true,\"example\":false,\"publicKey\":{\"kty\":\"RSA\",\"n\":\"sNuRwGYL-h6NFE9VcX4qv6woFsvOyWvAVfARL6lVx-LReWgeowdkKkBuXDrK5RmBsxSsIIJCT4wKBg8qkprDjvL0iRPlx6p3nKEDKO8x_n51BM3gKtlfczO_9PEcmRWMty0SyDfbg25QzgJxzKzdeR8k5Mtff3IvkDw322G7HpgMaP3SglMD46LyybNcjsKbMDuXogZrmRenkgov0_qVooao8gpz2ezAVSC_QcdSrkvcGZxz3Z00xskOcdi4WLtlwP6Y1CZm-r-AKtKd0H48QFjpOH05tCBZXeVMo8tY3G_d2oqgwz7_pWnHPZNDridfT368u57e4mBw84Q1HISlt3ekxyxTdiOh0b1QCj3wfZt7SKBwmwbzzlBVYpKI_fYuJb3cKv_nRbvY-mkNs5sMJ5ZOHAk0eSXPv5rMUYokAI0vpL--GuHqxwuwdR82YgTBXAoIpr83tI5GMRYVl-z1EF374GdEULKEGV3WtOcEzVgaPGW3t0X4nJRgx5eGuaVP\",\"e\":\"AQAB\",\"alg\":\"PS384\",\"ext\":true,\"key_ops\":[\"verify\"]},\"claimOpens\":0,\"claimExpires\":4070995200000}",
+      "closed": 0
+     },
+     {
+      "id": "G5JNCwiVVmDzvl_dHVbysg",
+      "modulus": "w8S5wl9uQbkt1EyzhhlK-HbksNRsriKBWGr34bNhCMwBwNVrAAZqIAscVnRlx6mpZRL2TVWf0ovYQMOytB4lLoRM9aMRO78zM8gywIkIy7crLvC0j9x3z-hrhEyp5WUGCHhCNjRHS-lEmJy6dptapMKtXaN8HoVMNV_G-6nSUpWmDzDN33OiY2tl5HjFu0H9rfFm5wBBCBSv4kmCSSI_pwJACfCH5qRqAqBdvIRvsHyFd8m86EVp93zLc8bJBmVsJ-dnv8LRmrz-nwuku-jcY13VTK3mcE7hz_lzl2EJHR0ZkbLEYnXT9clXDa6sVX9wYmDer_4toXfsl--vecE-M16mRk-NRKTcseljzmRVASUwoRG97Xcu811gaqkFGCF_RD3hJ5ScvmOQ-XoGD6e4PtiVK2bvEaD3bPw2iaAccWrkZl7BM6_uw1ONaIhwUJjQljdoWdsKKnZ3pwyKiy57upqI7XdMqkGTjKCt_mvlTPXvmtw-8aVTtKWuyUs5eWE9",
+      "policy": "{\"id\":\"G5JNCwiVVmDzvl_dHVbysg\",\"title\":\"Synthetic migration · closed\",\"reward\":20000,\"capacity\":4,\"memoTest\":true,\"example\":false,\"publicKey\":{\"kty\":\"RSA\",\"n\":\"w8S5wl9uQbkt1EyzhhlK-HbksNRsriKBWGr34bNhCMwBwNVrAAZqIAscVnRlx6mpZRL2TVWf0ovYQMOytB4lLoRM9aMRO78zM8gywIkIy7crLvC0j9x3z-hrhEyp5WUGCHhCNjRHS-lEmJy6dptapMKtXaN8HoVMNV_G-6nSUpWmDzDN33OiY2tl5HjFu0H9rfFm5wBBCBSv4kmCSSI_pwJACfCH5qRqAqBdvIRvsHyFd8m86EVp93zLc8bJBmVsJ-dnv8LRmrz-nwuku-jcY13VTK3mcE7hz_lzl2EJHR0ZkbLEYnXT9clXDa6sVX9wYmDer_4toXfsl--vecE-M16mRk-NRKTcseljzmRVASUwoRG97Xcu811gaqkFGCF_RD3hJ5ScvmOQ-XoGD6e4PtiVK2bvEaD3bPw2iaAccWrkZl7BM6_uw1ONaIhwUJjQljdoWdsKKnZ3pwyKiy57upqI7XdMqkGTjKCt_mvlTPXvmtw-8aVTtKWuyUs5eWE9\",\"e\":\"AQAB\",\"alg\":\"PS384\",\"ext\":true,\"key_ops\":[\"verify\"]},\"claimOpens\":0,\"claimExpires\":4070995200000}",
+      "closed": 1
+     }
+    ],
+    "payments": [
+     {
+      "id": "DtALQ5h-Gb1Tp0fKuu80Ou8Y",
+      "policy": "7iIVESbIga-L_uKwiDaNhQ",
+      "serial_hash": "12fefbba83740b80ef2551147f157f223cf8b59d97ddcff1f5215666bba030d3",
+      "receipt_hash": "95c9db0d4b73ebada09e37a75a534d28d76ff95eeffb86548894aa6fab34eb5a",
+      "address": "sandbox-f4521fd13fe8f5f9fe528d412a7565c3-d7a926df05bda9a20ea6c8c6e1877e0c",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-8740347d22436a018d7f36fdce0e5523d554845e9eaeb8c3",
+      "height": 1,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "Av0wFU4SZ2Q_N3dkzt2vnw0S",
+      "policy": "7iIVESbIga-L_uKwiDaNhQ",
+      "serial_hash": "7e4c4e6f3544500308b4fbf3854cbd47d8280bd1eeb7e4b4bd6f5b36ea729bb2",
+      "receipt_hash": "1f57151da3552277bbd7989eed4608e4a6f0e38a3cc6d0832426671262ce029a",
+      "address": "sandbox-2f3a18dbb0f8154634aedb99123728eb-0aee0ac33867d32ce53295925e319be5",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-d767a35c2f15f48db8c6c457519b6948419911d48998ffca",
+      "height": 2,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "9nnm-JdF-pm50EvwvAsDMc2f",
+      "policy": "7iIVESbIga-L_uKwiDaNhQ",
+      "serial_hash": "0bac9b4bae02cf3d22aa140194db0be1b2ddba817aa2e411e42ce8509c4ac6d0",
+      "receipt_hash": "c94ed3427c6e55eee9ea1ac0d645a931abd6ea41327c4edc455815111616e2d3",
+      "address": "sandbox-c0c187ff5e934c7d3012849a43c4a3f9-ddf0db4bcf76c13b0d618a0f6caae0d3",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-4b4b9318fdeb704dd2c1a87134f8e6b6c8f6eb96dd7416ad",
+      "height": 3,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "2_B6HKzCa4-uIcAOMJkkYaLc",
+      "policy": "7iIVESbIga-L_uKwiDaNhQ",
+      "serial_hash": "698921cf66cea0126f7eead7ff67d852be47bb4bfa53bd2a04834c0237fa3522",
+      "receipt_hash": "2ec861db91d1e5499eaa5c2001eafe6aa7fba173e20529f80274b0279bb36d69",
+      "address": "sandbox-eaeacaefefb735593c83ad84656909f5-c4d11d701bb486d3aa89d1313e70e010",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-e89ab62a46f118ff5e6a6d24fc80cc20e60cdad02d41a934",
+      "height": 4,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "0WMAjzB1ZfGmOWnS33WZRCL9",
+      "policy": "kHJBPUg1BbjnrOynEX9Q6A",
+      "serial_hash": "eb912f06c293e375c6f3c18721bd2dbd4e7f7e9b1124641d833c63ddcb7b9d11",
+      "receipt_hash": "dc30fd4c74bc8102e8a105276bbfb3e176d8b7b91d991a6e04c3583bfd8f520e",
+      "address": "sandbox-d1b5c6396fda8d8195063d0209360291-defc0386ff0e57963e7a684f330d5f7e",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-1bd1d642694c24051b5e1b885dd97882c2f9f0d914dccdb5",
+      "height": 5,
+      "issue": null,
+      "acknowledged": 1,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "6-9znp8uKwS14RDrMqSDvuNs",
+      "policy": "kHJBPUg1BbjnrOynEX9Q6A",
+      "serial_hash": "5cc7dc79eea5a7c8a2ec33139c10e430dac5d09d554e0c720a512ffa374cb6a7",
+      "receipt_hash": "1ee209fc73287051d38eec28afa33742de96213989ff597c2ac1506d4e2dee90",
+      "address": "sandbox-27949156c99a3a78557aceb153355e05-15b779d2f4e74260de5620267bb54480",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-646d000612b239afb84ae320014be89edf083a1db21b6883",
+      "height": 6,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "ED3n7SOJm_yTKBlyfAv0MFtf",
+      "policy": "kHJBPUg1BbjnrOynEX9Q6A",
+      "serial_hash": "f41fc24b39c6c3ded09a085fa8bec7b67d377135d0fb043d176ac683697c3aeb",
+      "receipt_hash": "21f20195143bf7611068d0296f989780572fa86659790201b4ae1071d76f0ccc",
+      "address": "sandbox-bbc7cc2ab17423756acb0da5b2a91150-f75449fd5922d1dcdf73512c52c815d1",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-dcb722ef6cc3e25e783d4b37ef6c4d90e51997cb4cac1add",
+      "height": 7,
+      "issue": null,
+      "acknowledged": 1,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "Q_5MeZ5dSFciASzoMUwLRge0",
+      "policy": "kHJBPUg1BbjnrOynEX9Q6A",
+      "serial_hash": "43ef600ced47a956cea558cc3f02ad78ae7d2208731670f27783c484b46c9a32",
+      "receipt_hash": "1e222f6bef8076c7f10b3392f9a6a85efb279fbb58be3b82205bb863f06f6c62",
+      "address": "sandbox-9ac2b5f1419d06392a93cee2c4daaf7d-2848231617e87843207b3f7d423b9019",
+      "state": "submitted",
+      "operation": null,
+      "txid": "sim-632afaacd008ae34004c05a4ffc36e3255aa2daff234263e",
+      "height": null,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "S93AwEsvFvlf3EtAwkqxYO9E",
+      "policy": "kHJBPUg1BbjnrOynEX9Q6A",
+      "serial_hash": "0d912fca824d32e615c657d514ba5ead6130d196be0b31f3bd6fedf190afc941",
+      "receipt_hash": "84fda2cc9e8f4fd1de15f10d94b9083cc399e5cd15eb05127bc197cbe92fb079",
+      "address": "sandbox-ae709931ff15fba0eabed490d6c5f844-c14c80868339ec1c5ad67d8f05316828",
+      "state": "queued",
+      "operation": null,
+      "txid": null,
+      "height": null,
+      "issue": null,
+      "acknowledged": 0,
+      "attempts": 0,
+      "reset_at": 0
+     },
+     {
+      "id": "q2Tc3xrcqmR3yQz2NsKQ-INQ",
+      "policy": "iKb4darg9TOK7-FU_CvLQQ",
+      "serial_hash": "f7a245f65ce69e9804c278d886dcca103581c228be6fd9a83d598e0ec22da843",
+      "receipt_hash": "1ca15000849dd75127d97a4bcd428dac9c16ab3736f95c647dc65e54f2a93b8c",
+      "address": "sandbox-20edb3570d38f236a68c454872165ce3-450cdfba8125ba4c8900675edd4e553b",
+      "state": "confirmed",
+      "operation": null,
+      "txid": "sim-aca7253ee64c179fa0fcc544f054676b3d3b258765a480bb",
+      "height": 9,
+      "issue": null,
+      "acknowledged": 1,
+      "attempts": 0,
+      "reset_at": 0
+     }
+    ]
+   }
+  },
+  "wallet": {
+   "schema": [
+    "CREATE TABLE wallet_config (\n      singleton INTEGER PRIMARY KEY CHECK(singleton=1), mode TEXT NOT NULL, secret BLOB NOT NULL\n    ) STRICT",
+    "CREATE TABLE simulated (\n    id TEXT PRIMARY KEY, address TEXT NOT NULL, amount INTEGER NOT NULL, memo TEXT NOT NULL,\n    txid TEXT UNIQUE NOT NULL, height INTEGER\n  ) STRICT"
+   ],
+   "tables": {
+    "wallet_config": [
+     {
+      "singleton": 1,
+      "mode": "sandbox",
+      "secret": {
+       "blob": "619bb8f167d3d2e5b03bd8eec69bb0dafd51afdae30b3f7b0bfd30e8df925922"
+      }
+     }
+    ],
+    "simulated": [
+     {
+      "id": "DtALQ5h-Gb1Tp0fKuu80Ou8Y",
+      "address": "sandbox-f4521fd13fe8f5f9fe528d412a7565c3-d7a926df05bda9a20ea6c8c6e1877e0c",
+      "amount": 1000000,
+      "memo": "",
+      "txid": "sim-8740347d22436a018d7f36fdce0e5523d554845e9eaeb8c3",
+      "height": 1
+     },
+     {
+      "id": "Av0wFU4SZ2Q_N3dkzt2vnw0S",
+      "address": "sandbox-2f3a18dbb0f8154634aedb99123728eb-0aee0ac33867d32ce53295925e319be5",
+      "amount": 1000000,
+      "memo": "",
+      "txid": "sim-d767a35c2f15f48db8c6c457519b6948419911d48998ffca",
+      "height": 2
+     },
+     {
+      "id": "9nnm-JdF-pm50EvwvAsDMc2f",
+      "address": "sandbox-c0c187ff5e934c7d3012849a43c4a3f9-ddf0db4bcf76c13b0d618a0f6caae0d3",
+      "amount": 1000000,
+      "memo": "",
+      "txid": "sim-4b4b9318fdeb704dd2c1a87134f8e6b6c8f6eb96dd7416ad",
+      "height": 3
+     },
+     {
+      "id": "2_B6HKzCa4-uIcAOMJkkYaLc",
+      "address": "sandbox-eaeacaefefb735593c83ad84656909f5-c4d11d701bb486d3aa89d1313e70e010",
+      "amount": 1000000,
+      "memo": "",
+      "txid": "sim-e89ab62a46f118ff5e6a6d24fc80cc20e60cdad02d41a934",
+      "height": 4
+     },
+     {
+      "id": "0WMAjzB1ZfGmOWnS33WZRCL9",
+      "address": "sandbox-d1b5c6396fda8d8195063d0209360291-defc0386ff0e57963e7a684f330d5f7e",
+      "amount": 1000000,
+      "memo": "Payment received.\nOptional phrase: 7371-D3D7-616F-9725",
+      "txid": "sim-1bd1d642694c24051b5e1b885dd97882c2f9f0d914dccdb5",
+      "height": 5
+     },
+     {
+      "id": "6-9znp8uKwS14RDrMqSDvuNs",
+      "address": "sandbox-27949156c99a3a78557aceb153355e05-15b779d2f4e74260de5620267bb54480",
+      "amount": 1000000,
+      "memo": "Payment received.\nOptional phrase: C2FD-2F4F-791B-2EF5",
+      "txid": "sim-646d000612b239afb84ae320014be89edf083a1db21b6883",
+      "height": 6
+     },
+     {
+      "id": "ED3n7SOJm_yTKBlyfAv0MFtf",
+      "address": "sandbox-bbc7cc2ab17423756acb0da5b2a91150-f75449fd5922d1dcdf73512c52c815d1",
+      "amount": 1000000,
+      "memo": "Payment received.\nOptional phrase: 9E01-4F47-A805-94A0",
+      "txid": "sim-dcb722ef6cc3e25e783d4b37ef6c4d90e51997cb4cac1add",
+      "height": 7
+     },
+     {
+      "id": "Q_5MeZ5dSFciASzoMUwLRge0",
+      "address": "sandbox-9ac2b5f1419d06392a93cee2c4daaf7d-2848231617e87843207b3f7d423b9019",
+      "amount": 1000000,
+      "memo": "Payment received.\nOptional phrase: 3EF3-BFAC-B71F-3FBA",
+      "txid": "sim-632afaacd008ae34004c05a4ffc36e3255aa2daff234263e",
+      "height": null
+     },
+     {
+      "id": "q2Tc3xrcqmR3yQz2NsKQ-INQ",
+      "address": "sandbox-20edb3570d38f236a68c454872165ce3-450cdfba8125ba4c8900675edd4e553b",
+      "amount": 20000,
+      "memo": "Payment received.\nOptional phrase: F174-6C7A-F9DD-255E",
+      "txid": "sim-aca7253ee64c179fa0fcc544f054676b3d3b258765a480bb",
+      "height": 9
+     }
+    ]
+   }
+  }
+ },
+ "ids": {
+  "open": "iKb4darg9TOK7-FU_CvLQQ",
+  "closed": "G5JNCwiVVmDzvl_dHVbysg",
+  "threadId": "EPKJSQLWHinpOPlCDN5-eg",
+  "payment": "q2Tc3xrcqmR3yQz2NsKQ-INQ"
+ },
+ "secrets": {
+  "unused": "gYiKD8vnbh3mnTlfJ2uYnms0lG7CUMyOi4xxZ3c7uPU",
+  "unredeemed": {
+   "token": "Q309zQVJfjj8hD0cOC7CHt3rUr0i0qqJKXeHl9LKDUA",
+   "answers": {
+    "clear": "4",
+    "pick": "Memo",
+    "why": "Synthetic reason A"
+   },
+   "request": "fKZlfz6Sf2wjdOLeLkFnZTdXhnP-EPYB0eOB6C6_Mnt7QF3N5qdQSAI4cMnPg8nEbv0jcMULXt9idQegDBd-MKpbW1nmzrWSVAcaTRzWJa3ALWl6-UXEsv7NiGnEqNABKP2-d6G9X5nEcrvsnNT_-WcW8BV3PTC0W0SwUEEXfbeTLilKlxw5xHihCE-aCmAzVSACBne8l7LVhH1B7XIqRI_Yk-_jk_hlWb8DsMS3d-XqGC9SHcKDuDSPcvScC2xNntnCOj7u8KCeJVsRs8Pn37-YY_vnC6cAGTzBEN-dCLxYnl_aKb-DfoWpifQ5ICac9HB12VAkPO6LIGk8uk6tSNGPZk7tjSh6MfIAKneV_5PTMYWqNnBpx2VG43sC0qe-xC9avuNPkwunh3LbdbXCkFEyx49oCLS1QGhz9VRGmw7tw4OmAW-bqr_WckqhK51Cb6Mxv2hOhO_HM7Eb-XgRl6WflI8v_CVRulMWZAX0t1cBCLv3ba_pVwSmiHTOBNfK",
+   "returnKey": "QTTDECmLh47-juohHQz7-LpZ0-R4o2cqSjtbQytcv4o",
+   "reply": "qhMoZ7_kQsADqwbmkhefJwKoLw0z8eDQADLIgMd4y5x_GQGUYEu2FR45Qs-9iEFzDl5xxvJr00GpOy3C89rT-NxEoNXQP1EdnjuCP1S_Bj3xzOkPQOJZBW3NaT9R2g7QsbcB3bDRYS-cT15a-2XDWiJRS-6iP0NBzrSqiOZ8l93IiH0aJp2JxzKzrmsf1TRvtNBr4lR6rhGMNlci0GFBoQzHV0UkWFS7KWpzjZE1pw6w_ktekHSHW4zGzLBAdH674tIECVjDJMdfyfmz3FWkL2ZFtsH0ktaIicYdHikkwconkfwLLqoR2FSrkXdUHuobtAxP0pvhmOLimEupJBdR-y0p-7zhH-k-OUxUH7qUFH4kfV7z0l1ncbYcyYaFUP_r0Nbc5F2GqdnEKp811SC19XR1tgYf1TEkVAYzRSWXEIkmkeTTxdejBYwrPhtB6Ofo1QR2k0whB1U_rFxuFDlIHo9O3_QorXczrg8RWaynpb6qAimwdJiOkOm552M3CHyh",
+   "pass": {
+    "policy": "iKb4darg9TOK7-FU_CvLQQ",
+    "ticket": {
+     "message": "0MQxS6N1nCXo8oGJNqYWOa9_oESWxkxDbsDvQqvR7SZ1bnBhaXJlZC9yZXdhcmQvdjEAaUtiNGRhcmc5VE9LNy1GVV9DdkxRUQB7Z8QdEFzro0t35BiqwN-FcTHF9vITqaWDPfUMF3z9_Q",
+     "signature": "n3Y2CV4lNIS4eBHVMmGFzswoe-xnaKOndD_iWmnF0qhsI8ApfcQufAXc0eTms0JZjeljBUKBpKP4OQIcg1vtXTT7WDzcomh5a6UGc_TLZFXbPdS_oHF4T-c7F-kJN0PXN362lQGto9VhtBthFPGv8lDPaYmXbdwBD-OyFpw_-T5eUXaqkpUUESbPzxdFiDZmvrFXuzx_eJl2jFngpPZmYGeWycxb8XYrHLG1U2ZlyO7XVV1DoHbvIVyC1r9P5tjLJdaeUoj5OEyJ0izqb56noLjsP_ZMc_N3z6Cc_W39eK0xiFEiKjRtXwyE9KYTji6l_TqgV2zbGfkV-PLx3U9ex11BhOizrb7REgGLoHDJXmFEwzgqvz7r7NcUphFnTMtkzSHwv8ongUmQlCPU34QuQ2JXnM7OgMCQq5SVMqEq_wJRjqSk8IKIcJy_En88w7iI7iI3p4YesCw91RCM2h0i8-swMZ41kiJrivVKnR4w64dgqtCMo2eHYAWoTuTE9Aa6"
+    }
+   }
+  },
+  "paid": {
+   "token": "vR9wplsMau_SbqYDHKFCzNzlIc53PwEMl7tITricGYo",
+   "answers": {
+    "clear": "2",
+    "pick": "Neither"
+   },
+   "request": "HFcNGZ2Imsuc4aSmQkfYt3SDDne9NDlZ-P5XKW9Szc5XkkRLKyeU-nVq97eZCYW4WBMKv6XuMdczUIpAK5C7Ta2E7Yw_3PROBRfetGT0Uf0EbWXoXYHQoCsK57JOJv63XT0CRvF9viNfBEPEVgrBq4lf91uukPFxa-gS_kfs7qoY-M9hDSbX5PwRtgA9EE2mai3vh5jOiCH26sI9hPozRPgTdVVFzbHXx-ReBMeqlRbBg-vpzmdUyV1eYjF80DODxYvJtwIHfjwaG_kH2S4_6QLw90mxGECH9paJtEFxHJWhyuFv7jzlf3E_OMLaH2C3Qxwb0VNMyOc6iCjKkv0oE12_N0GENNFjtqiCqP98JA_kEQsdGHro_O5CfpRU9A7koU8_vm8iuWJfD7Xz0CsEIz88kiS-CJ0ueDmt78HBQPO4gXYG4sS5Bc0MRwjRaNBw6nuF38cZNjxP9TaJzBl-GwoGG-Xo6ed1a7jTVSnRz3nd5Gy6_1t98wbYjKXhW4hd",
+   "returnKey": "FgLRYyTr1ISrWmztb0f1GEZPyAqagXIjNn6q2QxnsW8",
+   "reply": "GRmSglyCqlpvfg7rd9ehidm8l7PTfs2ylikQBtIxN8d66W1eE41W-8Q3Gdbx-odh6DLRac7v2iNYw5Of9bZuG0FGhguQIg4gV5In9wMD1Dw_hxbufgbQb9hS4KiYeBLWGX0dEAYcyGunxYkeuW5PEO4Lx791nckSDfdqqTjlBCOeBoJf0ML2EhTqFQipuQ8KYOpb_LggmPvaNhXeo6YGytaHlz3lW0PwdO01dbwreEgPErPzLSk3jkndSy1ShyAfVybqhqXH3T1XprkBSlVXSx2FgG0p4K2JmWIlYsy0KrojZleK7suHAkJdqZGPU_2HptX8gE_CpbAlIAZTHzU3sXkBDyQu5f5712qt0D_pFDviJ6UR04ggcQfdQWLPNo3poIs2o8npfOcVmj_phDaX3mdMqdDwrd9z6DCOeZJCmKqXdQCleieE6ZBD3G5UyTO1QeVPBi8QjCye1Kz__u1KvRA9cRDgIywW241kvthy57cvdMJeSLDNV2jA_zSdJGH2",
+   "pass": {
+    "policy": "iKb4darg9TOK7-FU_CvLQQ",
+    "ticket": {
+     "message": "fdrM9EP3DhDyH7xjGvh1x9NFuvri6GlgS5_afJyqzCt1bnBhaXJlZC9yZXdhcmQvdjEAaUtiNGRhcmc5VE9LNy1GVV9DdkxRUQDCXvlVTaYiAqQnaAMymK1p0olztF28_OiTBleAO0tWuQ",
+     "signature": "RX5ANu4UMKNJG2uIKbr9KVhOzQ-ERliv8m8VTPH7qJMuWLFM31zSCd2-ovLe6TKQXEPIea1gBa9KEdKZfZ5F6xvkaUbJKzE--oXA6sLBsmEXoBFhmTJwJJYhT33SykCcsdD5y4YL54m2TmARMt3SZbiFSXefM6A5_45XCrHy3cJQFovFZRSvlVfWnyDiwxok7XYnGS-gr-8vBKP_5exKUNa6Gclt4cDEgIBGsH58sNsKuabAciUsB9D4lpxw0vqTPBz-9T2jjEP3rCLUmSTod6h9UZ6L03hOWZIPuGwseaRaa-jXe84i-4vgKj-HdZDbihf7lCS6ZhQ959RG6khS6vxrnZ0lYzdUkso6MyFwPJ6eJXoZ7_l3HtsHQ8e_19O8QIJIRaLkh0SirAv_EJEkeMNnZRLE9kXYjpT7hMA_t73xRHa9eR7fUPWQrNsl88dKQQjDsb2FLoIwFt4ErU0AqChXDZi6m7Ly4JalF9jGBtG9j79pkh2dSqiH4Qr8-_EX"
+    }
+   },
+   "address": "sandbox-20edb3570d38f236a68c454872165ce3-450cdfba8125ba4c8900675edd4e553b",
+   "receiptKey": "MYNC94q5gH4hZK2a2MJNs2-d6MgmNYUFz-9c-4nCAak"
+  },
+  "earlier": {
+   "token": "TkE9wObuXbWy3gV6X3i1A2W4NTXbTBn_oG3g1OjPxyk",
+   "answers": {
+    "clear": "5",
+    "pick": "Note"
+   },
+   "request": "ikcluodDU_-NJ1OlSvwAiWIlzCaki2mV6jZzgTT_C8BkxTVL0jwqZcBeelyejjQMCdGui18-1UxuHAXJtGekaANpzj9uKE9hUTcCqDo8o3cZVzzxDd7apcIzJNlMDTNIiPDaAR9yBnwJamgV7FUaJL2xDjKf2PNWuNLDAHPVkQHHvNb4u7A8qaAt3qRb2badUYe4rSxVKr7IoiAuy6fEJdbNl_gqGwc6yXwyQtFRDmI23oM_ra_T8lZ7d-twOUVUcvRMD2xBe4qeRBaW6tNhg46xA32fM7_mSXBtm1GWBxvtBzTY_mSjr06Viv2rBlsTeDc5JVg_QmATXiEAIPBJ4UDkmpBqmu5kr6VqwLMk7dQMOLF0Zdvqzs0GJtJrmryya9axLy7DYESe-AWA8uFJ1jQQ4Im7T-ae8L7_NfmqpxcaGLajbS2dgXjnaThO77Rx2coZykp3WxoLFuE5LjPP92jlRlKU4brdjKo-N8Ke64dmHnY-sNsQEJs98pxDI0Z8",
+   "returnKey": "ejSoPWYWfETzGG_Qz-qhu5iLm8gtZEjB_o0N9T_NXNY",
+   "reply": "RMKy3_O72AcTfqnTp8jpC9Nqd-GkJVYqJZLE2sYbmjO6SEgwGraeVUdkP49g42uOyOK_YO7FciE0ffT_XE-S6nrhf1HCp6KzY9fQPcRtiseX5a0sueNjqN0u44X3xy-TviL11_U-VdkP8x8DGzS1ToyPwSkfRiSz3BFonP0A8UXWmfzKIqu1LuEd0vDaU3IJHoLOW2O_mF7M0vV5taAcvG-On0yFCu21sUND7zA1cENCKsJW4VE5mFMgn-dFC9pdN2Vk6Li2_e86lHA0Rz7q5pS-jXcr58lP0yJlUit7S7-IgbCeu0dNZCDBjLB9OmszJuj5_ht7q5zNKN-SXWhVR-mmb-2DviYsng9t9VnzbiTlLbJiHjw_0OF-54mTyjQN-wzUESkRFUbgejmpVn93Wy42lgMSKwPly2pyIGhNw877o7bfsWhq1Efc2Dkh513sAG4H9XR-trqDwDPFglSMrdXkgWtdbOAyXdoK2r4BP42v7oo06dYB5m8VR_qDs5i7",
+   "pass": {
+    "policy": "G5JNCwiVVmDzvl_dHVbysg",
+    "ticket": {
+     "message": "jj57g6Q1I7g5V-sP-NlkvyDDIg9Xz8_5hO_uPA5rAWZ1bnBhaXJlZC9yZXdhcmQvdjEARzVKTkN3aVZWbUR6dmxfZEhWYnlzZwDwhun1cYRVsKI0DLo8P14TelbM_YP4q5UyhfhvsS5EUw",
+     "signature": "OEmmWbbY_wM4RiujWA5kPYfQyy5_RxGYf_jlfP-EiUvU9OwrNx_028fnvXGW6fpMFSZXoq9u6vhptMZ3UlTxgvSLcLCJhKobrASMIN9u3AiZwA13K7NGUpwZq6o_fdh98_VJoiEM6c6hz1PrprTRHRiqIu1nz4awp3T2V9EIU3u9dqc8VDvGge_RtVFuDv_x6YaKxBr-q3mdKraO91IaeF-FFBmKh1961wdKgIb4RjR_NOcdPO9NoUveqOskcYFOstXnn9Jwy7sfb9skpwgtzMqMTLXr3eYmWHYhCP8PJvWvjUpiS-rYA-k4FQw3GcwkyxKjBWEOpli4AOOOpTeiXilz-AyzZR0CsKAynKSAfH2CrfCj5qbWSsLRJt3T4TZw2zR0FdJPGEromZHp_e0MyVd3wddMLls9wrOwt8I-VoJgbprHupRGjAT-XbU9Wc7sCKUabLB1IhRHJJ65lYIqvCHibdl7wqjEj7Ew17TfC5bVFlUTm2qcdJ3WouXRYvOp"
+    }
+   }
+  }
+ },
+ "before": {
+  "studies": [
+   {
+    "title": "Synthetic migration · closed",
+    "intro": "Synthetic migration study.",
+    "task": "Read a synthetic screen.",
+    "capacity": 4,
+    "reward": 20000,
+    "memoTest": true,
+    "closes": 4070908800000,
+    "claimOpens": 0,
+    "claimExpires": 4070995200000,
+    "questions": [
+     {
+      "id": "clear",
+      "type": "rating",
+      "prompt": "How clear was it?",
+      "required": true
+     },
+     {
+      "id": "pick",
+      "type": "choice",
+      "prompt": "Which label?",
+      "required": true,
+      "options": [
+       "Memo",
+       "Note",
+       "Neither"
+      ]
+     },
+     {
+      "id": "why",
+      "type": "text",
+      "prompt": "Why?",
+      "required": false
+     }
+    ],
+    "id": "G5JNCwiVVmDzvl_dHVbysg",
+    "created": 1797540538115,
+    "example": false,
+    "invited": 1,
+    "responses": 1,
+    "status": "closed",
+    "stats": {
+     "claimed": 0,
+     "submitted": 0,
+     "confirmed": 0,
+     "acknowledged": 0
+    }
+   },
+   {
+    "title": "Synthetic migration · open",
+    "intro": "Synthetic migration study.",
+    "task": "Read a synthetic screen.",
+    "capacity": 4,
+    "reward": 20000,
+    "memoTest": true,
+    "closes": 4070908800000,
+    "claimOpens": 0,
+    "claimExpires": 4070995200000,
+    "questions": [
+     {
+      "id": "clear",
+      "type": "rating",
+      "prompt": "How clear was it?",
+      "required": true
+     },
+     {
+      "id": "pick",
+      "type": "choice",
+      "prompt": "Which label?",
+      "required": true,
+      "options": [
+       "Memo",
+       "Note",
+       "Neither"
+      ]
+     },
+     {
+      "id": "why",
+      "type": "text",
+      "prompt": "Why?",
+      "required": false
+     }
+    ],
+    "id": "iKb4darg9TOK7-FU_CvLQQ",
+    "created": 1797540537879,
+    "example": false,
+    "invited": 3,
+    "responses": 2,
+    "status": "open",
+    "stats": {
+     "claimed": 1,
+     "submitted": 1,
+     "confirmed": 1,
+     "acknowledged": 1
+    }
+   },
+   {
+    "title": "Payment preview · Revised",
+    "intro": "We’re testing the wording on a wallet’s payment screen. This is a text preview. You won’t send funds or need a wallet.",
+    "task": "Imagine paying a friend for lunch. Read the payment preview below and decide who could read the memo.\n\nSend 0.05 TAZ\nMemo: Lunch on Friday\nOnly you and the recipient can read this note.\nFee: 0.0001 TAZ\nConfirm",
+    "capacity": 24,
+    "reward": 1000000,
+    "memoTest": true,
+    "closes": 1800132522679,
+    "claimOpens": 0,
+    "claimExpires": 1801428522679,
+    "questions": [
+     {
+      "id": "audience",
+      "type": "choice",
+      "prompt": "Who do you think can read the memo?",
+      "required": true,
+      "options": [
+       "The sender and recipient",
+       "Anyone with the transaction ID",
+       "I’m not sure"
+      ]
+     },
+     {
+      "id": "clarity",
+      "type": "rating",
+      "prompt": "How clear was the payment preview?",
+      "required": true
+     },
+     {
+      "id": "notes",
+      "type": "text",
+      "prompt": "What helped you decide, or left you unsure?",
+      "required": false
+     }
+    ],
+    "id": "kHJBPUg1BbjnrOynEX9Q6A",
+    "created": 1797540522902,
+    "example": true,
+    "invited": 6,
+    "responses": 6,
+    "status": "open",
+    "stats": {
+     "claimed": 5,
+     "submitted": 4,
+     "confirmed": 3,
+     "acknowledged": 2
+    }
+   },
+   {
+    "title": "Payment preview · Original",
+    "intro": "We’re testing the wording on a wallet’s payment screen. This is a text preview. You won’t send funds or need a wallet.",
+    "task": "Imagine paying a friend for lunch. Read the payment preview below and decide who could read the memo.\n\nSend 0.05 TAZ\nMemo: Lunch on Friday\nFee: 0.0001 TAZ\nConfirm",
+    "capacity": 24,
+    "reward": 1000000,
+    "memoTest": false,
+    "closes": 1800132512869,
+    "claimOpens": 0,
+    "claimExpires": 1801428512869,
+    "questions": [
+     {
+      "id": "audience",
+      "type": "choice",
+      "prompt": "Who do you think can read the memo?",
+      "required": true,
+      "options": [
+       "The sender and recipient",
+       "Anyone with the transaction ID",
+       "I’m not sure"
+      ]
+     },
+     {
+      "id": "clarity",
+      "type": "rating",
+      "prompt": "How clear was the payment preview?",
+      "required": true
+     },
+     {
+      "id": "notes",
+      "type": "text",
+      "prompt": "What helped you decide, or left you unsure?",
+      "required": false
+     }
+    ],
+    "id": "7iIVESbIga-L_uKwiDaNhQ",
+    "created": 1797540513070,
+    "example": true,
+    "invited": 5,
+    "responses": 5,
+    "status": "closed",
+    "stats": {
+     "claimed": 4,
+     "submitted": 4,
+     "confirmed": 4,
+     "acknowledged": 0
+    }
+   }
+  ],
+  "results": {
+   "open": {
+    "study": {
+     "title": "Synthetic migration · open",
+     "intro": "Synthetic migration study.",
+     "task": "Read a synthetic screen.",
+     "capacity": 4,
+     "reward": 20000,
+     "memoTest": true,
+     "closes": 4070908800000,
+     "claimOpens": 0,
+     "claimExpires": 4070995200000,
+     "questions": [
+      {
+       "id": "clear",
+       "type": "rating",
+       "prompt": "How clear was it?",
+       "required": true
+      },
+      {
+       "id": "pick",
+       "type": "choice",
+       "prompt": "Which label?",
+       "required": true,
+       "options": [
+        "Memo",
+        "Note",
+        "Neither"
+       ]
+      },
+      {
+       "id": "why",
+       "type": "text",
+       "prompt": "Why?",
+       "required": false
+      }
+     ],
+     "id": "iKb4darg9TOK7-FU_CvLQQ",
+     "created": 1797540537879,
+     "example": false,
+     "invited": 3,
+     "responses": 2,
+     "status": "open",
+     "stats": {
+      "claimed": 1,
+      "submitted": 1,
+      "confirmed": 1,
+      "acknowledged": 1
+     }
+    },
+    "threads": [
+     {
+      "id": "EPKJSQLWHinpOPlCDN5-eg",
+      "answers": {
+       "clear": "2",
+       "pick": "Neither"
+      },
+      "messages": [
+       {
+        "from": "researcher",
+        "text": "Synthetic follow-up question"
+       },
+       {
+        "from": "participant",
+        "text": "Synthetic follow-up answer"
+       }
+      ]
+     },
+     {
+      "id": "f-9TN8W2jffi3GZl4PGxwQ",
+      "answers": {
+       "clear": "4",
+       "pick": "Memo",
+       "why": "Synthetic reason A"
+      },
+      "messages": []
+     }
+    ]
+   },
+   "closed": {
+    "study": {
+     "title": "Synthetic migration · closed",
+     "intro": "Synthetic migration study.",
+     "task": "Read a synthetic screen.",
+     "capacity": 4,
+     "reward": 20000,
+     "memoTest": true,
+     "closes": 4070908800000,
+     "claimOpens": 0,
+     "claimExpires": 4070995200000,
+     "questions": [
+      {
+       "id": "clear",
+       "type": "rating",
+       "prompt": "How clear was it?",
+       "required": true
+      },
+      {
+       "id": "pick",
+       "type": "choice",
+       "prompt": "Which label?",
+       "required": true,
+       "options": [
+        "Memo",
+        "Note",
+        "Neither"
+       ]
+      },
+      {
+       "id": "why",
+       "type": "text",
+       "prompt": "Why?",
+       "required": false
+      }
+     ],
+     "id": "G5JNCwiVVmDzvl_dHVbysg",
+     "created": 1797540538115,
+     "example": false,
+     "invited": 1,
+     "responses": 1,
+     "status": "closed",
+     "stats": {
+      "claimed": 0,
+      "submitted": 0,
+      "confirmed": 0,
+      "acknowledged": 0
+     }
+    },
+    "threads": [
+     {
+      "id": "kgtqRlNix5550eqWH1R54w",
+      "answers": {
+       "clear": "5",
+       "pick": "Note"
+      },
+      "messages": []
+     }
+    ]
+   }
+  },
+  "receipt": {
+   "id": "q2Tc3xrcqmR3yQz2NsKQ-INQ",
+   "policy": "iKb4darg9TOK7-FU_CvLQQ",
+   "title": "Synthetic migration · open",
+   "amount": 20000,
+   "address": "sandbox-20edb3570d38f236a68c454872165ce3-450cdfba8125ba4c8900675edd4e553b",
+   "state": "confirmed",
+   "txid": "sim-aca7253ee64c179fa0fcc544f054676b3d3b258765a480bb",
+   "height": 9,
+   "acknowledged": true,
+   "memoTest": true,
+   "issue": null
+  }
+ }
+}
