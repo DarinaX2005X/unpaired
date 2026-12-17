@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { blind, finish } from '../shared/tickets.mjs'
+import { invitationHash } from '../shared/invitations.mjs'
 import { start, configuration } from '../server/app.mjs'
 
 const secret = () => randomBytes(32).toString('base64url')
@@ -52,8 +53,17 @@ test('two-origin invitation, independent conversation, interruption and one rede
   assert.equal(original.length, 2)
   assert.ok(original.every(s => s.example && s.responses > 0))
   assert.ok(original.some(s => s.status === 'closed'))
-  const {token} = await r('sampleInvite')
+  const open = original.find(s => s.status === 'open')
+  const token = secret()
+  const hashes = (await Promise.all([token, secret()].map(invitationHash))).sort()
+  const batch = {id: open.id, hashes}
+  await r('invite', {id: open.id, count: 2}, 400)
+  await r('invite', {...batch, token}, 400)
+  assert.deepEqual(await r('invite', batch), {invited: open.invited + 2})
+  assert.deepEqual(await r('invite', batch), {invited: open.invited + 2})
+  await r('enter', {token: hashes[0]}, 404)
   const session = await r('enter', {token})
+  assert.equal(session.id, open.id)
   const {id, publicKey} = session
   assert.ok(session.memoTest && session.claimOpens === 0)
   const key = await crypto.subtle.importKey('jwk', publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])

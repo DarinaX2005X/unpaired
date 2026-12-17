@@ -24,7 +24,7 @@ const routes = {
       conversation: ['returnKey'], respond: ['returnKey', 'text'],
     },
     admin: {
-      studies: [], publish: ['setup'], close: ['id'], invite: ['id', 'count'],
+      studies: [], publish: ['setup'], close: ['id'], invite: ['id', 'hashes'],
       results: ['id'], followup: ['id', 'threadId', 'text'], report: ['id'],
     },
   },
