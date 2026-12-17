@@ -28,6 +28,7 @@ use zcash_protocol::{
     memo::MemoBytes,
     value::Zatoshis,
 };
+mod public;
 type Rpc = CompactTxStreamerClient<Channel>;
 fn create(path: &str, bytes: &[u8]) -> Result<()> {
     let mut file = fs::OpenOptions::new()
@@ -137,6 +138,11 @@ fn decode(tx: &Transaction, fvk: &FullViewingKey) -> Vec<Found> {
 }
 #[tokio::main]
 async fn main() {
+    // The read-only public check is a separate path: it is dispatched before any
+    // profile, wallet file or signing code and never returns into `run`.
+    if std::env::args().nth(1).as_deref() == Some("verify-public") {
+        std::process::exit(public::main().await)
+    }
     // Keep RPC diagnostics, wallet data and raw request bodies out of logs.
     if run().await.is_err() {
         println!("{}", json!({"error":"operation failed"}));
