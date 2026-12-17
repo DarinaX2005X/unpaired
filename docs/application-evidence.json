@@ -1,0 +1,24 @@
+{
+  "scope": "Application trial",
+  "network": "Zcash public testnet",
+  "txid": "18989fc241381188932382611c0af8be49b38241a49553dfee2f10df671fc804",
+  "height": 4756520,
+  "amountZats": 1000000,
+  "feeZats": 2000,
+  "pool": "Ironwood",
+  "receiverMemoMatched": true,
+  "acknowledged": true,
+  "applicationCommit": "1b315ba3aae11b182c9a6a28921aa1af0d9b2147",
+  "method": "An automated Chromium trial used isolated operator and participant sessions with two locally controlled testnet profiles. The sender and receiver independently decrypted their own outputs from the same transaction. The fee was checked against the original note, payment and change.",
+  "observations": {
+    "unsupportedDestinationRejected": true,
+    "paymentConfirmedBeforeAcknowledgement": true,
+    "incorrectPhraseRejected": true,
+    "responses": 1,
+    "claimed": 1,
+    "submitted": 1,
+    "confirmed": 1,
+    "acknowledged": 1
+  },
+  "limitations": "This was a supervised technical check with synthetic answers. The transaction and block are public. The shielded amount, recipient and memo cannot be verified from those public identifiers alone."
+}
