@@ -1,0 +1,43 @@
+{
+  "scope": "Standalone native wallet trial, independent of the study application",
+  "network": "Zcash public testnet",
+  "upgrade": "NU8",
+  "consensusBranchId": "42e13092",
+  "lightwalletd": "testnet.fastz.cash:443",
+  "reportedServerVersion": "0.4.4",
+  "client": {
+    "name": "taz",
+    "version": "0.1.0",
+    "build": "Local pre-packaging build on Linux x86_64, rustc 1.100.1, release opt-level 1",
+    "orchard": "0.17.0",
+    "zcash_primitives": "0.32.1",
+    "zcash_protocol": "0.12.1",
+    "zcash_client_backend": "0.26.0",
+    "zcash_proofs": "0.32.0"
+  },
+  "funding": {
+    "source": "One Valar testnet faucet claim",
+    "height": 4756486,
+    "zats": 12500000
+  },
+  "payment": {
+    "txid": "3f22cb0a391c7cb6680caf848655af0057eea746bda94e6e0b53f4e601781432",
+    "height": 4756491,
+    "confirmationsObserved": 6,
+    "tipAtCheck": 4756496,
+    "pool": "Ironwood",
+    "destinationFormat": "Testnet revision 0 Unified Address with a single Orchard receiver",
+    "zats": 1000000,
+    "feeZats": 2000,
+    "senderChangeZats": 11498000,
+    "receiverMemoMatched": true,
+    "memoSha256Utf8": "c0d4219f60c35f020a9615cbf6f49960d98629b4696364945cca5bda19fd8262"
+  },
+  "observations": [
+    "Two independently initialized disposable local profiles on one machine used the same public lightwallet service.",
+    "The receiving profile fetched the mined transaction by ID and decrypted one Ironwood note. Its amount and exact synthetic memo matched the request.",
+    "The sender decrypted change and the funding nullifier was present. Recovery of the signed output matched the original details and rejected a modified memo.",
+    "The Node wallet adapter separately checked balance and address validation without broadcasting."
+  ],
+  "publicVerification": "A testnet node or explorer can check the transaction ID, mined block and shielded bundle. Recipient, individual shielded amounts and memo require wallet-side evidence. The digest alone does not prove decryption, identity, app participation or acknowledgement."
+}

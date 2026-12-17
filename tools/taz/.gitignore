@@ -1,0 +1,7 @@
+/target/
+/sender/
+/receiver/
+/taz
+/*.bin
+/*.json
+/allow-testnet-receivers
