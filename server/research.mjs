@@ -155,6 +155,15 @@ export function createResearch(db, bridge, mode) {
     ) STRICT;
   `)
   if (mode !== undefined) claimMode(db, mode)
+  // Treasury pays each ticket once, and each ticket comes from one recorded response. More claims
+  // than responses for a study means this is an older copy whose used invitations look unused again.
+  // Only per-study counts cross the boundary. A ticket issued after the copy but not yet claimed
+  // leaves no trace in Treasury, so such a copy is only caught at a later start.
+  const responded = db.prepare(`SELECT s.id,count(t.id) AS n FROM studies s
+    LEFT JOIN invitations i ON i.study=s.id LEFT JOIN threads t ON t.invitation=i.tokenHash GROUP BY s.id`).all()
+  if (responded.some(row => bridge.stats(row.id).claimed > row.n)) {
+    throw Error('The Research database is older than the Treasury ledger. Restore the latest Research database before starting.')
+  }
 
   // Callbacks must be synchronous. Never hold a write lock while signing.
   function write(fn) {

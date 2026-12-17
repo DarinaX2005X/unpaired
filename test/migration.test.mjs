@@ -3,10 +3,12 @@
 // from the server code of an older commit. Nothing here reads the operator's data directory.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { start } from '../server/app.mjs'
 import { invitationHash } from '../shared/invitations.mjs'
@@ -135,3 +137,89 @@ for (const commit of ['1b315ba', 'f962cc2']) {
     assert.equal(own(after), own(before.studies) + 1)
   })
 }
+
+test('an older Research backup behind the Treasury ledger refuses to start instead of reopening used invitations', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'unpaired-restore-'))
+  const env = {UNPAIRED_DATA_DIR: dir, UNPAIRED_RESEARCH_PORT: randomInt(15000, 25000),
+    UNPAIRED_TREASURY_PORT: randomInt(25000, 35000)}
+  let app
+  t.after(async () => {
+    await app?.close()
+    rmSync(dir, {recursive: true, force: true})
+  })
+  const file = name => join(dir, 'sandbox', name)
+  const save = name => copyFileSync(file('research.sqlite'), join(dir, name))
+  const restore = name => copyFileSync(join(dir, name), file('research.sqlite'))
+  async function run(steps) {
+    app = await start(env)
+    try {
+      return await steps(client(app.researchUrl), client(app.treasuryUrl))
+    } finally {
+      await app.close()
+      app = null
+    }
+  }
+  // A service that starts anyway is closed at once, so a regression fails instead of hanging.
+  async function refused() {
+    const outcome = await start(env).then(service => service, error => error)
+    if (!(outcome instanceof Error)) {
+      await outcome.close()
+      assert.fail('Research started with a database older than the Treasury ledger.')
+    }
+    assert.match(outcome.message, /The Research database is older than the Treasury ledger/)
+  }
+  async function ticket(r, id, token) {
+    const session = await r('enter', {token})
+    const key = await crypto.subtle.importKey('jwk', session.publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])
+    const {request, state} = await blind(key, id)
+    const {reply} = await r('submit', {token, request, returnKey: secret(), answers: {clear: '3', pick: 'Memo'}})
+    return {policy: id, ticket: await finish(key, state, reply)}
+  }
+  const claim = async (p, pass) => {
+    const {address} = await p('demoWallet')
+    return p('redeem', {pass, address, receiptKey: secret()})
+  }
+  const far = Date.UTC(2099, 0, 1)
+  const setup = {title: 'Synthetic restore study', intro: 'Synthetic.', task: 'Synthetic task.', capacity: 3,
+    reward: 20000, memoTest: false, closes: far, claimOpens: 0, claimExpires: far + 86400000,
+    questions: [{id: 'clear', type: 'rating', prompt: 'How clear?', required: true},
+      {id: 'pick', type: 'choice', prompt: 'Which label?', required: true, options: ['Memo', 'Note']}]}
+  const [a, b] = [secret(), secret()]
+  const id = await run(async r => {
+    const study = await r('publish', {setup, requestId: secret()})
+    await r('invite', {id: study.id, hashes: await Promise.all([a, b].map(invitationHash))})
+    return study.id
+  })
+  // A backup taken after enrollment, before anyone responded.
+  save('enrolled.sqlite')
+  await run(async (r, p) => {
+    const {id: payment} = await claim(p, await ticket(r, id, a))
+    await p('approve', {id: payment})
+    assert.equal((await p('reconcile', {id: payment})).state, 'confirmed')
+  })
+  save('latest.sqlite')
+  // Restoring it would let invitation A respond again and draw a second reward.
+  restore('enrolled.sqlite')
+  await refused()
+  await refused()
+  // The operator sees the reason when starting the service from the command line.
+  const cli = spawnSync(process.execPath, [fileURLToPath(new URL('../server/start.mjs', import.meta.url))], {
+    env: {...process.env, UNPAIRED_MODE: 'sandbox', ...env}, encoding: 'utf8', timeout: 60000, windowsHide: true})
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /The Research database is older than the Treasury ledger\. Restore the latest Research database before starting\./)
+  // The latest Research database starts as before.
+  restore('latest.sqlite')
+  await run(async r => assert.equal((await r('results', {id})).threads.length, 1))
+
+  // Known limit: a reward issued after the backup but not yet claimed leaves no trace in Treasury.
+  save('before-b.sqlite')
+  const first = await run(r => ticket(r, id, b))
+  restore('before-b.sqlite')
+  await run(async (r, p) => {
+    const second = await ticket(r, id, b)
+    assert.equal((await claim(p, first)).state, 'queued')
+    assert.equal((await claim(p, second)).state, 'queued')
+  })
+  // The next start notices that Treasury now holds more rewards than Research has responses.
+  await refused()
+})
