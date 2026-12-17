@@ -7,6 +7,10 @@ const digest = data => createHash('sha256').update(data).digest('base64url')
 const fail = (status, code, message) => { throw Object.assign(new Error(message), {status, code}) }
 const invalid = () => fail(400, 'BAD_INPUT', 'Check the request fields and try again.')
 const used = () => fail(409, 'USED', 'This invitation has already been used.')
+// Bounds on growth that a pass holder or an open sandbox can cause.
+// Each side of a private thread may post this many messages.
+export const messageLimit = 25
+export const studyLimit = 500
 const safe = z.string().regex(/^[A-Za-z0-9_-]{1,96}$/).refine(s => !(s in Object.prototype) && s !== 'prototype')
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
   .refine(s => Buffer.from(s,'base64url').toString('base64url') === s)
@@ -118,12 +122,29 @@ export function createResearch(db, bridge) {
 
   const messages = id => db.prepare(`SELECT author AS "from",body AS text FROM messages
     WHERE thread=? ORDER BY seq`).all(id).map(m => ({...m}))
+  function post(thread, author, body) {
+    write(() => {
+      const last = db.prepare('SELECT author,body FROM messages WHERE thread=? ORDER BY seq DESC LIMIT 1').get(thread)
+      // Resending after a lost reply must not post the same message twice.
+      if (last?.author === author && last.body === body) return
+      const {sent} = db.prepare('SELECT count(*) AS sent FROM messages WHERE thread=? AND author=?').get(thread,author)
+      if (sent >= messageLimit) {
+        fail(409,'THREAD_FULL','This conversation has reached its limit of ' + messageLimit + ' messages from each side.')
+      }
+      db.prepare('INSERT INTO messages(thread,author,body) VALUES (?,?,?)').run(thread,author,body)
+    })
+  }
   function conversation(returnKey, body) {
     const row = db.prepare(`SELECT t.id,s.setup FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
       JOIN studies s ON s.id=i.study WHERE t.returnHash=?`).get(digest(returnKey))
     if (!row) fail(404,'NOT_FOUND','Conversation not found.')
-    if (body) db.prepare("INSERT INTO messages(thread,author,body) VALUES (?,'participant',?)").run(row.id,body)
+    if (body) post(row.id,'participant',body)
     return {title:JSON.parse(row.setup).title,messages:messages(row.id)}
+  }
+  function roomForStudy() {
+    if (db.prepare('SELECT count(*) AS n FROM studies').get().n >= studyLimit) {
+      fail(409,'STUDY_LIMIT','This workspace has reached its limit of ' + studyLimit + ' studies.')
+    }
   }
   const thread = row => ({id:row.id,answers:JSON.parse(row.answers),messages:messages(row.id)})
   const threads = id => db.prepare(`SELECT t.id,t.answers FROM threads t
@@ -137,6 +158,7 @@ export function createResearch(db, bridge) {
     async publish(body,example=false) {
       const {setup} = parse({setup:setupSchema},body)
       checkWindow(setup)
+      roomForStudy()
       const id = random()
       const keys = await generateKeys()
       const publicKey = await crypto.subtle.exportKey('jwk',keys.publicKey)
@@ -144,6 +166,7 @@ export function createResearch(db, bridge) {
       const {title,reward,capacity,memoTest,claimOpens,claimExpires} = setup
       write(() => {
         checkWindow(setup)
+        roomForStudy()
         db.prepare(`INSERT INTO studies(id,setup,created,example,publicJwk,privateJwk) VALUES(?,?,?,?,?,?)`)
           .run(id,JSON.stringify(setup),Date.now(),Number(example),JSON.stringify(publicKey),JSON.stringify(privateKey))
         bridge.publish({id,title,reward,capacity,memoTest,publicKey,claimOpens,claimExpires,example})
@@ -235,7 +258,7 @@ export function createResearch(db, bridge) {
       const row = db.prepare(`SELECT t.id,t.answers FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
         WHERE i.study=? AND t.id=?`).get(id,threadId)
       if (!row) fail(404,'NOT_FOUND','Conversation not found.')
-      db.prepare("INSERT INTO messages(thread,author,body) VALUES (?,'researcher',?)").run(row.id,bodyText)
+      post(row.id,'researcher',bodyText)
       return thread(row)
     },
     async conversation(body) {
