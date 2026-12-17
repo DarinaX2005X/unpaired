@@ -172,10 +172,13 @@ export function createPublisher({storage, scope, post, random, wait = ms => new 
     return attempt(entry, true)
   }
 
-  /** Forgets the pending publication when the operator discards the draft. */
+  /**
+   * Forgets the pending publication when the operator discards the draft.
+   * Throws when storage refuses, and then keeps the pending request in this tab as well.
+   */
   function discard() {
-    memory = undefined
     storage.removeItem(key)
+    memory = undefined
   }
 
   return {pending, resume, publish, discard}

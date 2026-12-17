@@ -271,3 +271,45 @@ test('a dropped reply from the real server is retried into a single study', asyn
   assert.deepEqual((await research.studies({})).map(s => s.id),[outcome.study.id])
   assert.equal(storage.map.size,0)
 })
+
+test('discarding forgets the pending publication, and a failed discard keeps it', async t => {
+  const storage = memory()
+  const lost = recorder(fail('NETWORK'))
+  const publisher = createPublisher({storage,scope,wait:noWait,retries:0,post:lost.post})
+  assert.equal((await publisher.publish(setup)).kind,'pending')
+  const first = lost.calls[0].requestId
+  publisher.discard()
+  assert.equal(publisher.pending(),undefined)
+  assert.equal(storage.map.size,0)
+  // The next publication starts fresh with the current draft and a new ID.
+  const next = recorder(study)
+  const fresh = createPublisher({storage,scope,wait:noWait,post:next.post})
+  assert.deepEqual(await fresh.publish(edited),{kind:'published',study})
+  assert.equal(next.calls.length,1)
+  assert.notEqual(next.calls[0].requestId,first)
+  assert.deepEqual(next.calls[0].setup,edited)
+
+  // Blocked storage: the discard fails visibly and the pending request stays the one to repeat.
+  const blocked = {getItem() { throw fail('BLOCKED') },setItem() { throw fail('BLOCKED') },removeItem() { throw fail('BLOCKED') }}
+  const again = recorder(fail('NETWORK'))
+  const stuck = createPublisher({storage:blocked,scope,wait:noWait,retries:0,post:again.post})
+  assert.equal((await stuck.publish(setup)).kind,'pending')
+  assert.throws(() => stuck.discard(),{code:'BLOCKED'})
+  assert.equal(stuck.pending()?.requestId,again.calls[0].requestId)
+})
+
+test('a pending publication from one network mode is never sent from the other', async t => {
+  const storage = memory()
+  const sandboxScope = 'unpaired:builder:sandbox:new'
+  const lost = recorder(fail('NETWORK'))
+  await createPublisher({storage,scope:sandboxScope,wait:noWait,retries:0,post:lost.post}).publish(setup)
+  // Even a copy placed under the testnet key keeps its own scope and is ignored.
+  storage.setItem(pendingKey(scope),storage.getItem(pendingKey(sandboxScope)))
+  assert.equal(readPending(storage,scope),undefined)
+  const testnet = recorder(study)
+  const publisher = createPublisher({storage,scope,wait:noWait,post:testnet.post})
+  assert.equal(await publisher.resume(setup),undefined)
+  assert.deepEqual(await publisher.publish(setup),{kind:'published',study})
+  assert.notEqual(testnet.calls[0].requestId,lost.calls[0].requestId)
+  assert.ok(readPending(storage,sandboxScope))
+})
