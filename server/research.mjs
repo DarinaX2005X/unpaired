@@ -1,6 +1,54 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
-import { generateKeys, sign } from '../shared/tickets.mjs'
+import { generateKeys } from '../shared/tickets.mjs'
+
+// One blind signature costs seconds of CPU in pure JavaScript. A worker thread computes it,
+// so both services keep answering meanwhile. Signatures still run one at a time.
+const signerSource = `
+  const {parentPort, workerData} = require('node:worker_threads')
+  import(workerData).then(({sign}) => parentPort.on('message', async ({job, jwk, request}) => {
+    try {
+      const key = await crypto.subtle.importKey('jwk', jwk, {name:'RSA-PSS', hash:'SHA-384'}, true, ['sign'])
+      parentPort.postMessage({job, reply: await sign(key, request)})
+    } catch {
+      parentPort.postMessage({job, failed: true})
+    }
+  }))
+`
+let signer = null
+function signOffThread(jwk, request) {
+  if (!signer) {
+    const worker = new Worker(signerSource, {eval: true, workerData: new URL('../shared/tickets.mjs', import.meta.url).href})
+    const jobs = new Map()
+    let next = 0
+    // Rejects every waiting job and starts a fresh worker for the next one.
+    const stop = () => {
+      if (signer?.worker === worker) signer = null
+      for (const {reject} of jobs.values()) reject(Error('Signing stopped.'))
+      jobs.clear()
+    }
+    worker.on('message', ({job, reply, failed}) => {
+      const waiting = jobs.get(job)
+      jobs.delete(job)
+      if (!jobs.size) worker.unref()
+      if (failed) waiting?.reject(Error('Signing failed.'))
+      else waiting?.resolve(reply)
+    })
+    worker.on('error', stop)
+    worker.on('exit', stop)
+    worker.unref()
+    signer = {worker, jobs, job: () => next++}
+  }
+  const {worker, jobs, job} = signer
+  return new Promise((resolve, reject) => {
+    const id = job()
+    jobs.set(id, {resolve, reject})
+    // Keep the process alive only while a signature is pending.
+    worker.ref()
+    worker.postMessage({job: id, jwk, request})
+  })
+}
 
 const random = (size = 16) => randomBytes(size).toString('base64url')
 const digest = data => createHash('sha256').update(data).digest('base64url')
@@ -289,9 +337,7 @@ export function createResearch(db, bridge, mode) {
         if (current.reply) return replay(current)
         requireOpen(current)
         const key = db.prepare('SELECT privateJwk FROM studies WHERE id=?').get(row.id)
-        const signingKey = await crypto.subtle.importKey('jwk',JSON.parse(key.privateJwk),
-          {name:'RSA-PSS',hash:'SHA-384'},true,['sign'])
-        const reply = await sign(signingKey,request)
+        const reply = await signOffThread(JSON.parse(key.privateJwk),request)
         // The winner commits answers and reply together. Never release a losing signature.
         return write(() => {
           const latest = lookup(hash)

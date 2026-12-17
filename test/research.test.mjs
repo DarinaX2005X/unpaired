@@ -322,3 +322,27 @@ test('concurrent submissions for one invitation sign once, not once per request'
   assert.deepEqual(outcomes.map(o => o.status === 'fulfilled' ? 'ok' : o.reason.code).sort(),['USED','USED','USED','USED','ok'])
   assert.ok(elapsed < 2.5 * single,'five concurrent requests took ' + Math.round(elapsed) + ' ms, one took ' + Math.round(single) + ' ms')
 })
+
+test('signing a reward ticket leaves the process responsive to other requests', async t => {
+  const {r} = fixture(t)
+  const {id} = await r.publish({setup})
+  const token = secret()
+  await r.invite({id,hashes:[await invitationHash(token)]})
+  const pub = await crypto.subtle.importKey('jwk',(await r.enter({token})).publicKey,
+    {name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
+  const body = {token,returnKey:secret(),request:(await blind(pub,id)).request,answers:{score:'3',found:'Yes'}}
+  const started = performance.now()
+  const submitted = r.submit(body)
+  // A short timer and a listing must not wait behind the signature, which takes seconds of CPU.
+  const lateness = []
+  for (let i = 0; i < 10; i++) {
+    const before = performance.now()
+    await new Promise(resolve => setTimeout(resolve,20))
+    lateness.push(performance.now() - before - 20)
+    assert.equal((await r.studies({})).length,1)
+  }
+  await submitted
+  const total = performance.now() - started
+  const worst = Math.max(...lateness)
+  assert.ok(worst < 250,'the event loop stalled for ' + Math.round(worst) + ' ms during a ' + Math.round(total) + ' ms submission')
+})
