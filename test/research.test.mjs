@@ -302,3 +302,23 @@ test('reward and capacity accept only whole numbers inside their limits', async 
   }
   assert.equal(policies.size,3)
 })
+
+test('concurrent submissions for one invitation sign once, not once per request', async t => {
+  const {r} = fixture(t)
+  const {id} = await r.publish({setup:{...setup,capacity:2}})
+  const [first,second] = [secret(),secret()]
+  await r.invite({id,hashes:await Promise.all([first,second].map(invitationHash))})
+  const pub = await crypto.subtle.importKey('jwk',(await r.enter({token:first})).publicKey,
+    {name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
+  const body = async token => ({token,returnKey:secret(),request:(await blind(pub,id)).request,answers:{score:'3',found:'Yes'}})
+  // One blind signature takes seconds of CPU in this library and blocks the process while it runs.
+  let start = performance.now()
+  await r.submit(await body(first))
+  const single = performance.now() - start
+  const flood = await Promise.all(Array.from({length:5},() => body(second)))
+  start = performance.now()
+  const outcomes = await Promise.allSettled(flood.map(b => r.submit(b)))
+  const elapsed = performance.now() - start
+  assert.deepEqual(outcomes.map(o => o.status === 'fulfilled' ? 'ok' : o.reason.code).sort(),['USED','USED','USED','USED','ok'])
+  assert.ok(elapsed < 2.5 * single,'five concurrent requests took ' + Math.round(elapsed) + ' ms, one took ' + Math.round(single) + ' ms')
+})

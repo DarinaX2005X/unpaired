@@ -171,6 +171,15 @@ export function createResearch(db, bridge, mode) {
       fail(409,'STUDY_LIMIT','This workspace has reached its limit of ' + studyLimit + ' studies.')
     }
   }
+  // Runs work for one key after any earlier work for the same key has settled.
+  const turns = new Map()
+  function inTurn(key, work) {
+    const run = (turns.get(key) ?? Promise.resolve()).then(work)
+    const settled = run.then(() => {}, () => {})
+    turns.set(key, settled)
+    settled.then(() => { if (turns.get(key) === settled) turns.delete(key) })
+    return run
+  }
   const thread = row => ({id:row.id,answers:JSON.parse(row.answers),messages:messages(row.id)})
   const threads = id => db.prepare(`SELECT t.id,t.answers FROM threads t
     JOIN invitations i ON i.tokenHash=t.invitation WHERE i.study=? ORDER BY t.id`).all(id)
@@ -274,19 +283,25 @@ export function createResearch(db, bridge, mode) {
       const input = Buffer.from(request,'base64url')
       const modulus = Buffer.from(JSON.parse(row.publicJwk).n,'base64url')
       if (input.compare(modulus) >= 0 || !input.some(Boolean)) invalid()
-      const key = db.prepare('SELECT privateJwk FROM studies WHERE id=?').get(row.id)
-      const signingKey = await crypto.subtle.importKey('jwk',JSON.parse(key.privateJwk),
-        {name:'RSA-PSS',hash:'SHA-384'},true,['sign'])
-      const reply = await sign(signingKey,request)
-      // The winner commits answers and reply together. Never release a losing signature.
-      return write(() => {
-        const latest = lookup(hash)
-        if (latest.reply) return replay(latest)
-        requireOpen(latest)
-        const saved = db.prepare(`INSERT INTO threads(id,invitation,returnHash,answers,fingerprint,reply)
-          VALUES(?,?,?,?,?,?) ON CONFLICT(returnHash) DO NOTHING`).run(random(),hash,returnHash,data,fingerprint,reply)
-        if (!saved.changes) fail(409,'CONFLICT','Generate a fresh conversation key.')
-        return {reply}
+      // Signing takes seconds of CPU. Requests for one invitation take turns, so a burst signs once.
+      return inTurn(hash, async () => {
+        const current = lookup(hash)
+        if (current.reply) return replay(current)
+        requireOpen(current)
+        const key = db.prepare('SELECT privateJwk FROM studies WHERE id=?').get(row.id)
+        const signingKey = await crypto.subtle.importKey('jwk',JSON.parse(key.privateJwk),
+          {name:'RSA-PSS',hash:'SHA-384'},true,['sign'])
+        const reply = await sign(signingKey,request)
+        // The winner commits answers and reply together. Never release a losing signature.
+        return write(() => {
+          const latest = lookup(hash)
+          if (latest.reply) return replay(latest)
+          requireOpen(latest)
+          const saved = db.prepare(`INSERT INTO threads(id,invitation,returnHash,answers,fingerprint,reply)
+            VALUES(?,?,?,?,?,?) ON CONFLICT(returnHash) DO NOTHING`).run(random(),hash,returnHash,data,fingerprint,reply)
+          if (!saved.changes) fail(409,'CONFLICT','Generate a fresh conversation key.')
+          return {reply}
+        })
       })
     },
     async results(body) {
