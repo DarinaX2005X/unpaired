@@ -14,7 +14,7 @@ const steps = ['Brief','Questions','Rewards']
 const templates = ['Wallet test','Workshop','Blank']
 const day = 86400000
 
-function question(type:Question['type']='text',prompt='',options?:string[],required=true):Question {
+function question(type:Question['type']='text',prompt='',options?:string[],required=type!=='text'):Question {
   return {id:crypto.randomUUID(),type,prompt,required,options}
 }
 function template(index:number):Brief {
@@ -148,7 +148,7 @@ function Load({env,id}:{env:Env;id?:string}){
 function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;start:Draft;copied:boolean;restored:boolean}){
   const [d,setDraft]=useState(start)
   const [step,setStep]=useState(0)
-  const [status,setStatus]=useState(restored?'Draft restored on this device':'')
+  const [status,setStatus]=useState(restored?'Draft restored. It stays in this browser after sign-out.':'')
   const [replace,setReplace]=useState<number>()
   const [discard,setDiscard]=useState(false)
   const [preview,setPreview]=useState(false)
@@ -164,7 +164,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
     setError('')
     try {
       localStorage.setItem(storage,JSON.stringify(next))
-      setStatus('Draft saved on this device')
+      setStatus('Draft saved in this browser, even after sign-out.')
     } catch {setStatus('Storage unavailable. Keep this tab open.')}
   }
   function focus(id:string){

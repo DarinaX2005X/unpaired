@@ -31,7 +31,7 @@ function useAction(){
   }
   return {busy,act,alert:error && <Notice kind="error">{error}</Notice>}
 }
-function useRead<T>(load:()=>Promise<T>, poll=false){
+function useRead<T>(load:()=>Promise<T>, poll?:(value:T)=>boolean){
   const [data,setData]=useState<T>()
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -56,11 +56,21 @@ function useRead<T>(load:()=>Promise<T>, poll=false){
     void read()
     return ()=>{serial.current++}
   },[])
+  const polling=!!data && !!poll?.(data)
   useEffect(()=>{
-    if(!poll || !data || busy) return
-    const timer=setTimeout(read,5000)
-    return ()=>clearTimeout(timer)
-  },[poll,data,busy])
+    if(!polling || busy || error) return
+    let timer:number|undefined
+    function schedule(){
+      clearTimeout(timer)
+      if(!document.hidden) timer=window.setTimeout(read,5000)
+    }
+    schedule()
+    document.addEventListener('visibilitychange',schedule)
+    return ()=>{
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange',schedule)
+    }
+  },[polling,data,busy,error])
   return {data,refresh:read,update,alert:error ? <Notice kind="error">{error} <button className="link" onClick={read} disabled={busy}>Retry</button></Notice> : !data && <p role="status">Opening…</p>}
 }
 function remember(key:string,value:unknown) {
@@ -74,6 +84,12 @@ function protect(key:string,value:unknown){
 }
 function href(origin:string,route:string,key:string){
   return new URL('/#'+route+'/'+key,origin).href
+}
+function AddressRules(){
+  return <p>To claim, use a testnet Unified Address (revision 0) starting with <b>utest1</b>. It must have just one Orchard receiver and no others. Only the operator’s local receiver profile works unless they enable other addresses.</p>
+}
+function LinkSafety(){
+  return <p className="muted">Browser history, restored tabs and downloaded files can expose private links. Once you’ve saved them securely, clear those history entries, close the tabs and delete extra copies.</p>
 }
 function Keep({url,name}:{url:string;name:string}){
   const [state,setState]=useState('')
@@ -134,7 +150,8 @@ function Success({pair,env,clear}:{pair:Pair;env:Env;clear:()=>void}){
         <Keep url={ticket} name="claim"/>
       </Paper>
     </div>
-    <p className="muted">Treasury opens separately and receives only your signed ticket when you open it. To reduce timing clues, wait before claiming. This tab keeps both links for recovery.</p>
+    <p className="muted">Opening Treasury sends only your signed ticket. Waiting to claim can reduce timing clues. This tab keeps both links for recovery.</p>
+    <LinkSafety/>
     {confirm?<div className="row">Saved both links? <Button tone="danger" onClick={clear}>Forget both links</Button><Button tone="soft" onClick={()=>setConfirm(false)}>Cancel</Button></div>:<button className="link" onClick={()=>setConfirm(true)}>Clear this tab’s recovery copy</button>}
   </div>
 }
@@ -188,7 +205,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
   const sandbox=env.mode==='sandbox'
   const reward=<Paper title="Reward ticket">
     <strong className="up-sum">{money(s.reward)}</strong>
-    <p>{sandbox?'Simulated payout in the sandbox.':'Testnet only. You’ll need a shielded testnet address to claim.'}</p>
+    {sandbox?<p>Simulated payout in the sandbox.</p>:<p>Testnet funds have no cash value.</p>}
     <p>{s.claimOpens>0?'Claims open '+when(s.claimOpens)+'. ':''}Claim by {when(s.claimExpires)}.</p>
   </Paper>
   if(!started) return <div className="up-layout">
@@ -198,6 +215,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
       <p><b>{s.questions.length} {s.questions.length===1?'question':'questions'}</b> · Submit by {when(s.closes)}</p>
       <p>Every completed response earns the same ticket, including critical feedback. Stop any time before submitting. Replies{s.memoTest?' and the payment memo exercise are':' are'} optional.</p>
       <p className="muted">Researchers see your answers and private replies. Treasury sees your payout details. Your browser hides the ticket number during signing, but timing and a small group can still give clues. Leave identifying details out.</p>
+      {!sandbox&&<AddressRules/>}
       <div><Button onClick={()=>{begin(true);window.scrollTo(0,0)}}>Start study <ArrowRight/></Button></div>
     </div>
     {reward}
@@ -247,7 +265,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
   </div>
 }
 function Conversation({returnKey,env}:{returnKey:string;env:Env}){
-  const query=useRead(()=>api<Chat>('conversation',{returnKey}),true)
+  const query=useRead(()=>api<Chat>('conversation',{returnKey}),()=>true)
   const [text,set]=useState('')
   const action=useAction()
   const chat=query.data
@@ -255,7 +273,7 @@ function Conversation({returnKey,env}:{returnKey:string;env:Env}){
   return <div className="up-layout up-form">
     <Paper blue title="Conversation pass">
       <h3>{chat.title}</h3>
-      <p>Keep this link private. It lets anyone read and reply to this thread.</p>
+      <p>Anyone with this link can read and reply. Keep saved files private and remove this page from your history after use.</p>
       <Keep url={href(env.researchUrl,'pass',returnKey)} name="pass"/>
     </Paper>
     <section className="up-box panel">
@@ -315,8 +333,9 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
         <p>{hold?'Retry the original request to recover your receipt. This won’t create another payment.':review?'This uses your ticket once. You can’t change the destination after claiming.':'Only Treasury receives your address. Your feedback and conversation pass stay with Research.'}</p>
         {review?<div className="up-address">{address.trim()}</div>:<>
           {sandbox&&<Button tone="soft" busy={action.busy} onClick={()=>action.act(async()=>set((await api<{address:string}>('demoWallet')).address))}><Wallet/>Use a simulated wallet</Button>}
+          {!sandbox&&<AddressRules/>}
           <label className="field">{sandbox?'Sandbox destination':'Shielded testnet address'}<textarea autoComplete="off" spellCheck={false} rows={3} maxLength={2048} value={address} onChange={e=>set(e.target.value)}/></label>
-          {!sandbox&&<p className="muted">Use a fresh receiving address. Never enter a seed phrase or private key.</p>}
+          {!sandbox&&<p className="muted">Never enter a seed phrase or private key.</p>}
         </>}
         {action.alert}
         {blocked&&<Notice kind="error">Enable session storage to keep your receipt recoverable. No request was sent.</Notice>}
@@ -349,7 +368,7 @@ const labels:Record<Payment['state'],string>={
   submitted:'Awaiting confirmation',confirmed:'Payment confirmed',failed:'Payment paused'
 }
 function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
-  const query=useRead(()=>api<Payment>('receipt',{receiptKey}),true)
+  const query=useRead(()=>api<Payment>('receipt',{receiptKey}),payment=>payment.state!=='confirmed')
   const p=query.data
   useEffect(()=>{
     if(!p) return
@@ -371,7 +390,7 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
     <Paper title="Payment receipt">
       <strong className="up-sum">{money(p.amount)}</strong>
       <h3>{p.title}</h3>
-      <p>{sandbox?'Simulated funds':'Zcash testnet'} · Keep this link private. Anyone with it can check payment details.</p>
+      <p>{sandbox?'Simulated funds':'Zcash testnet'} · Anyone with this link can check payment details. Keep saved files private and clear this page from your history.</p>
       <Keep url={href(env.treasuryUrl,'receipt',receiptKey)} name="receipt"/>
     </Paper>
     <div className="stack">
