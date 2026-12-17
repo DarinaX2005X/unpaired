@@ -78,30 +78,32 @@ function PaymentDetails({p, demo, example, busy, blocked, error, outcome, act, c
   const lookup = p.state === 'review' || p.state === 'submitted'
   return <Modal title={send ? 'Review payment' : 'Payment details'} onClose={close}>
     <div className="tr-detail stack">
-      <div>
+      <div className={'tr-slip tr-slip-' + p.state}>
+        <Seal/>
+        <b>{demo ? 'Simulated transfer' : 'Zcash Testnet'}</b>
         <div className="between">
           <strong>{money(p.amount)}</strong>
-          <span className={'chip tr-' + p.state}>{labels[p.state]}</span>
+          <span className={'tr-stamp tr-' + p.state}>{labels[p.state]}</span>
         </div>
         <p>{p.title} {example && <span className="chip">Example</span>}</p>
       </div>
       <Reference title={demo ? 'Simulated destination' : 'Testnet destination'} value={p.address}/>
       <Reference title="Payment ID" value={p.id}/>
       {p.txid && <Reference title={demo ? 'Simulated transaction' : 'Transaction ID'} value={p.txid}/>}
-      {p.height != null && <p>{demo ? 'Simulated block' : 'Block height'} <b>{p.height}</b></p>}
+      {p.height != null && <p className="between tr-block">{demo ? 'Simulated block' : 'Block height'} <b>{p.height.toLocaleString('en')}</b></p>}
       {p.issue && <Notice kind="error">{p.issue}</Notice>}
-      {outcome && lookup && <Notice>{outcome}</Notice>}
+      {outcome && lookup && <p role="status" className="tr-result">{outcome}</p>}
       {send && <p>{demo ? 'Approval simulates a transfer. No funds move.' :
         'Approval sends testnet funds to this address. You cannot reverse a transfer.'}
         {p.memoTest && ' The wallet will include an optional memo phrase.'}</p>}
       {lookup && <p>{p.state === 'review' ? 'Reconcile with the wallet to resolve the uncertain outcome.' :
         'The wallet has submitted this payment. Check for a block confirmation.'} This check cannot send another payment.</p>}
       {p.state === 'processing' && <Notice>The wallet is working. This view updates automatically. If the service restarts, reconcile any interrupted payment here.</Notice>}
-      {p.state === 'confirmed' && <Notice kind="success">{demo ?
+      {p.state === 'confirmed' && <p role="status">{demo ?
         'Simulation complete. Return to the participant’s receipt tab and choose “Refresh status”.' :
         'Payment confirmed. The participant can check their receipt.'}
         {p.memoTest && (p.acknowledged ? ' Memo acknowledged.' : demo ?
-          ' Choose “Open simulated wallet inbox” to try the optional memo exercise.' : ' Memo acknowledgement is optional.')}</Notice>}
+          ' Choose “Open simulated wallet inbox” to try the optional memo exercise.' : ' Memo acknowledgement is optional.')}</p>}
       {error && <Notice kind="error">{error}</Notice>}
       <div className="tr-actions row">
         <Button tone="soft" onClick={close}>{p.state === 'confirmed' ? 'Done' : 'Close'}</Button>
@@ -129,23 +131,34 @@ function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
     finally { setBusy(false) }
   }
   const rate = f.confirmed && f.memoTest ? (100 * f.acknowledged / f.confirmed).toLocaleString('en', {maximumFractionDigits:1}) + '%' : '—'
-  return <article className="panel tr-fund">
-    <div className="between">
-      <div>
-        <h3>{f.title} {f.example && <span className="chip">Example</span>}</h3>
-        <p className="muted">{f.capacity} × {money(f.reward)} · Budget {money(f.capacity*f.reward)}</p>
-      </div>
-      <Button tone="soft" busy={busy} onClick={download}><Download/>Finance JSON</Button>
+  return <article className="tr-fund">
+    <div className="tr-terms">
+      <h3>{f.title} {f.example && <span className="chip">Example</span>}</h3>
+      <p>{f.capacity} × {money(f.reward)} · Budget <b>{money(f.capacity*f.reward)}</b></p>
+      <p>{f.closed && 'Enrollment closed. '}Claims {f.claimOpens > Date.now() ? 'open ' + when(f.claimOpens) + ' and ' : ''}
+        {f.claimExpires > Date.now() ? 'close' : 'closed'} {when(f.claimExpires)}</p>
+      <Button tone="ghost" busy={busy} onClick={download}><Download/>Finance JSON</Button>
+      {err && <Notice kind="error">{err}</Notice>}
     </div>
-    <dl>
-      <div><dt>Claimed</dt><dd>{f.claimed} / {f.capacity}</dd></div>
-      <div><dt>Submitted</dt><dd>{f.submitted}</dd></div>
-      <div><dt>Confirmed</dt><dd>{f.confirmed}</dd></div>
-      <div><dt>Memo returns</dt><dd>{f.memoTest ? <>{rate} <small>({f.acknowledged}/{f.confirmed})</small></> : 'Off'}</dd></div>
+    <dl className="tr-bars">
+      {(['claimed','submitted','confirmed'] as const).map(key=><div key={key}>
+        <dt>{key === 'claimed' ? 'Claimed' : key === 'submitted' ? 'Submitted' : 'Confirmed'}</dt>
+        <dd>
+          <svg aria-hidden width="100%" height="14">
+            <rect width="100%" height="14" fill="#edebe3"/>
+            <rect width={100 * f[key] / f.capacity + '%'} height="14" fill={key==='confirmed' ? '#64904a' : key==='claimed' ? '#edc22e' : '#828fce'}/>
+            {f.capacity <= 30 && Array.from({length:f.capacity-1},(_,i)=>
+              <rect key={i} x={100*(i+1)/f.capacity+'%'} width="2" height="14" fill="var(--white)"/>)}
+          </svg>
+          <b>{f[key]} <span>/ {f.capacity}</span></b>
+        </dd>
+      </div>)}
     </dl>
-    <p className="muted">{f.closed && 'Enrollment closed. '}Claims {f.claimOpens > Date.now() ? 'open ' + when(f.claimOpens) + ' and ' : ''}
-      {f.claimExpires > Date.now() ? 'close' : 'closed'} {when(f.claimExpires)}</p>
-    {err && <Notice kind="error">{err}</Notice>}
+    <div className="tr-memo">
+      <b>Memo returns</b>
+      <strong>{f.memoTest ? rate : 'Off'}</strong>
+      {f.memoTest && <p>{f.confirmed ? `${f.acknowledged} of ${f.confirmed} confirmed` : 'No confirmed payments'}</p>}
+    </div>
   </article>
 }
 
@@ -237,15 +250,15 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
         <option value="">All studies</option>
         {ledger?.funds.map(f=><option key={f.id} value={f.id}>{f.example ? 'Example · ' : ''}{f.title} · {f.id.slice(-6)}</option>)}
       </select>
-      <Button tone="soft" busy={refreshing} disabled={!!working} onClick={()=>refresh(true)}><RefreshCw/>Refresh</Button>
+      <Button tone="ghost" busy={refreshing} disabled={!!working} onClick={()=>refresh(true)}><RefreshCw/>Refresh</Button>
     </div>}>
-      {demo ? 'Simulated payments only. No funds move.' : 'Shielded testnet payments only.'} New claims appear automatically.
+      {demo ? 'Simulated payments only. No funds move.' : 'Shielded testnet payments only.'}
     </Intro>
     {stale && <Notice kind="error">{stale}</Notice>}
     {!ledger && !stale && <p role="status">Loading payments…</p>}
     {ledger && <>
       <Budget ledger={ledger} funds={funds}/>
-      <section className="tr-queue panel">
+      <section className="tr-queue">
         <div className="between tr-heading">
           <h2>Payments</h2>
           <div className="tr-switch">
@@ -255,14 +268,19 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
         </div>
         {!detail && (working || issue || outcome) && <Notice kind={issue ? 'error' : 'info'}>{working ? 'Waiting for the wallet…' : issue || outcome}</Notice>}
         {!visible.length ? <Empty title={paid ? 'No confirmed payments' : !payments.length ? 'No claims yet' : payments.length === 1 ? 'Payment confirmed' : 'All payments confirmed'}>
-          {paid ? 'Check submitted payments in Open for confirmations.' : 'Redeeming a reward ticket adds a payment here for approval.'}
+          {paid ? 'Check submitted payments in Open for confirmations.' : !payments.length
+            ? 'Redeeming a reward ticket adds a payment here for approval.'
+            : 'Select Confirmed to see transaction IDs and block heights.'}
         </Empty> : <ul>
+          <li className="tr-columns" aria-hidden="true">
+            <span>Study &amp; payment</span><span>Destination</span><span>Amount</span><span>Status</span>
+          </li>
           {visible.map(p=><li key={p.id}>
             <div className="tr-study"><b>{p.title}</b> {examples.has(p.policy) && <span className="chip">Example</span>}
               <p className="muted">Payment …{p.id.slice(-6)}</p></div>
             <code>{shortAddress(p.address)}</code>
             <b className="tr-amount">{money(p.amount)}</b>
-            <span className={'chip tr-' + p.state}>{labels[p.state]}</span>
+            <span className={'tr-stamp tr-' + p.state}>{labels[p.state]}</span>
             <Button tone={['queued','failed','review'].includes(p.state) ? 'ink' : 'soft'} disabled={!!working}
               onClick={()=>{setSelected(p.id);setIssue('');setOutcome('')}}>
               {p.state === 'submitted' ? 'Check' : p.state === 'confirmed' || p.state === 'processing' ? 'View' : 'Review'}
@@ -272,9 +290,15 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
         </ul>}
       </section>
       <section className="stack tr-studies">
-        <h2>Study funds</h2>
+        <div className="between tr-heading">
+          <h2>Study funds</h2>
+          {!!funds.length && <details>
+            <summary>Reading the report</summary>
+            <p>Each bar uses the full study capacity. Submitted includes confirmed payments. Memo returns show how many confirmed payments received an optional acknowledgement. A missing reply tells us nothing about delivery.</p>
+            <p>Keep finance files private. They include transaction IDs and mask destination addresses.</p>
+          </details>}
+        </div>
         {funds.length ? <>
-          <p className="muted">Submitted includes confirmed payments. Memo returns count optional acknowledgements among confirmed payments. Private exports mask addresses and include transaction IDs.</p>
           {funds.map(f=><FundCard key={f.id} fund={f} demo={demo}/>)}
         </> : <Empty title="No study funds yet">Publish a study in Research Studio to set its reward budget.</Empty>}
       </section>
@@ -283,3 +307,4 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
     </>}
   </div>
 }
+
