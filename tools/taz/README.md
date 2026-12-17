@@ -4,7 +4,7 @@ This Linux CLI spends one recent Ironwood note at a time. It accepts a testnet r
 
 ## Build and initialize
 
-Use Linux or WSL Ubuntu with a current Rust stable toolchain, Cargo, a C compiler, a linker and ordinary build utilities. The trial used rustc 1.100.1. Build from this directory. The first build fetches the locked crates including the bundled proving parameters. No running node or personal wallet is needed.
+Use Linux or WSL Ubuntu with a current Rust stable toolchain, Cargo, a C compiler, a linker and ordinary build utilities. The trial used rustc 1.100.1. Build from this directory. The offline tests construct and sign a synthetic Ironwood payment, decrypt it with a second key and check the change without persisting a profile or contacting the network. The first build fetches the locked crates including the bundled proving parameters. No running node or personal wallet is needed.
 
 ```sh
 cargo test --locked --release

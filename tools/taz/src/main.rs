@@ -147,8 +147,7 @@ async fn run() -> Result<()> {
     ensure!(
         !std::env::current_dir()?
             .ancestors()
-            .take(3)
-            .any(|dir| dir.join(".git").exists()),
+            .any(|dir| dir.join(".git").is_file() || dir.join(".git/HEAD").is_file()),
         "use separate wallet directory"
     );
 
@@ -445,8 +444,11 @@ fn checked(s: &str, sender: &FullViewingKey) -> Result<orchard::Address> {
     // A self-payment would create two locally spendable notes, breaking the single-input model.
     ensure!(sender.scope_for_address(&dest).is_none());
     ensure!(
-        Path::new("../allow-testnet-receivers").is_file()
-            || s == fs::read_to_string("../receiver/address.txt")?
+        fs::symlink_metadata("../allow-testnet-receivers").is_ok_and(|m| m.file_type().is_file())
+            || (fs::symlink_metadata("../receiver/address.txt")?
+                .file_type()
+                .is_file()
+                && s == fs::read_to_string("../receiver/address.txt")?)
     );
     Ok(dest)
 }
@@ -536,5 +538,57 @@ mod tests {
             assert!(txid(&json!({"txid":invalid})).is_err());
         }
         assert!(txid(&json!({"txid":"ab".repeat(32)})).is_ok());
+    }
+    #[test]
+    fn offline_ironwood_payment_round_trip() -> Result<()> {
+        use incrementalmerkletree::{frontier::CommitmentTree, witness::IncrementalWitness};
+        use orchard::{
+            note::{NoteVersion, RandomSeed, Rho},
+            value::NoteValue,
+        };
+        // No network, persisted keys or broadcast. A single synthetic leaf forms the entire tree.
+        let sk = loop {
+            if let Some(k) = Option::<SpendingKey>::from(SpendingKey::from_bytes(rand::random())) {
+                break k;
+            }
+        };
+        let from = FullViewingKey::from(&sk);
+        let to = synthetic();
+        let rho = Rho::from_bytes(&[0; 32]).unwrap();
+        let note = Note::from_parts(
+            from.address_at(0u32, Scope::External),
+            NoteValue::from_raw(12_500_000),
+            rho,
+            RandomSeed::from_bytes(rand::random(), &rho).unwrap(),
+            NoteVersion::V3,
+        )
+        .unwrap();
+        let mut tree = CommitmentTree::<MerkleHashOrchard, 32>::empty();
+        tree.append(MerkleHashOrchard::from_cmx(&note.commitment().into()))
+            .unwrap();
+        let path = IncrementalWitness::from_tree(tree).unwrap().path().unwrap();
+        let tx = payment(
+            &sk,
+            note,
+            path.into(),
+            4_756_490,
+            to.address_at(0u32, Scope::External),
+            1_000_000,
+            "test memo",
+        )?;
+        let mut raw = vec![];
+        tx.write(&mut raw)?;
+        let read = Transaction::read(&raw[..], BranchId::Nu8)?;
+        assert_eq!(read.txid(), tx.txid());
+        let received = decode(&read, &to);
+        assert_eq!(received.len(), 1);
+        assert!(received[0].iron);
+        assert_eq!(received[0].note.value().inner(), 1_000_000);
+        assert_eq!(received[0].memo, encoded_memo("test memo")?.into_bytes());
+        let change = decode(&read, &from);
+        assert_eq!(change.len(), 1);
+        assert_eq!(change[0].note.value().inner(), 11_498_000);
+        assert!(decode(&read, &synthetic()).is_empty());
+        Ok(())
     }
 }
