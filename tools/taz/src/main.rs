@@ -540,24 +540,33 @@ mod tests {
         assert!(txid(&json!({"txid":"ab".repeat(32)})).is_ok());
     }
     #[test]
-    fn offline_ironwood_payment_round_trip() -> Result<()> {
+    fn json_input_cannot_carry_non_utf8_memo() {
+        // A lone surrogate never decodes, so the adapter must reject it before reserving a note.
+        assert!(serde_json::from_str::<serde_json::Value>(r#"{"memo":"\ud800"}"#).is_err());
+        let memo = "a\0b";
+        assert!(valid_memo(memo));
+        let bytes = encoded_memo(memo).unwrap().into_bytes();
+        assert_eq!(&bytes[..3], memo.as_bytes());
+        assert!(bytes[3..].iter().all(|b| *b == 0));
+        assert!(encoded_memo(&"x".repeat(513)).is_err());
+    }
+    // No network, persisted keys or broadcast. A single synthetic leaf forms the entire tree.
+    fn funded(value: u64) -> (SpendingKey, Note, orchard::tree::MerklePath) {
         use incrementalmerkletree::{frontier::CommitmentTree, witness::IncrementalWitness};
         use orchard::{
             note::{NoteVersion, RandomSeed, Rho},
             value::NoteValue,
         };
-        // No network, persisted keys or broadcast. A single synthetic leaf forms the entire tree.
         let sk = loop {
             if let Some(k) = Option::<SpendingKey>::from(SpendingKey::from_bytes(rand::random())) {
                 break k;
             }
         };
         let from = FullViewingKey::from(&sk);
-        let to = synthetic();
         let rho = Rho::from_bytes(&[0; 32]).unwrap();
         let note = Note::from_parts(
             from.address_at(0u32, Scope::External),
-            NoteValue::from_raw(12_500_000),
+            NoteValue::from_raw(value),
             rho,
             RandomSeed::from_bytes(rand::random(), &rho).unwrap(),
             NoteVersion::V3,
@@ -567,10 +576,33 @@ mod tests {
         tree.append(MerkleHashOrchard::from_cmx(&note.commitment().into()))
             .unwrap();
         let path = IncrementalWitness::from_tree(tree).unwrap().path().unwrap();
+        (sk, note, path.into())
+    }
+    #[test]
+    fn payment_refuses_bad_amounts_and_memos_before_signing() {
+        let (sk, note, path) = funded(200_000_000);
+        let to = synthetic().address_at(0u32, Scope::External);
+        let pay =
+            |zats: u64, memo: &str| payment(&sk, note, path.clone(), 4_756_490, to, zats, memo);
+        for zats in [0, 100_000_001, u64::MAX] {
+            assert!(pay(zats, "").is_err());
+        }
+        // The fee is 2,000 zats and the change must stay positive.
+        let (small_sk, small, small_path) = funded(12_000);
+        assert!(payment(&small_sk, small, small_path, 4_756_490, to, 10_000, "").is_err());
+        for memo in ["x\0".to_string(), "x".repeat(513), format!("{}a", "🪴".repeat(128))] {
+            assert!(pay(10_000, &memo).is_err());
+        }
+    }
+    #[test]
+    fn offline_ironwood_payment_round_trip() -> Result<()> {
+        let (sk, note, path) = funded(12_500_000);
+        let from = FullViewingKey::from(&sk);
+        let to = synthetic();
         let tx = payment(
             &sk,
             note,
-            path.into(),
+            path,
             4_756_490,
             to.address_at(0u32, Scope::External),
             1_000_000,
