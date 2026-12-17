@@ -85,13 +85,13 @@ function Library({compare}:{compare:boolean}) {
   const own = list.filter(s=>!s.example)
   const examples = list.filter(s=>s.example)
   return <>
-    <Intro title="Your studies" actions={<>
+    <Intro title="Study archive" actions={<>
       {list.length>1 && <Button tone="soft" onClick={()=>go('compare')}><ChartColumn/> Compare studies</Button>}
       <Button onClick={()=>go('new')}><Plus/> New study</Button>
-    </>}>{own.length ? 'Open a study to invite people, read responses or ask a follow-up.' : 'Start a study from scratch'+(examples.length?' or duplicate an example.':'.')}</Intro>
-    {own.length>0 && <Shelf studies={own}/>}
+    </>}/>
+    {own.length>0 && <section className="rs-examples"><h2>Your studies</h2><Shelf studies={own}/></section>}
     {examples.length>0 && <section className="rs-examples">
-      <h2>Example studies</h2><p className="muted">Explore sample responses with simulated rewards.</p>
+      <h2>Example studies</h2>
       <Shelf studies={examples}/>
     </section>}
     {!list.length && <Empty title="Ready for your first study?">Set a task and a fixed reward for each response.</Empty>}
@@ -156,11 +156,11 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
   function replaceStudy(study:Study) {seq.current++;setData(prev=>prev && {...prev,study})}
   return <>
     <div className="row rs-back"><a href="#studio"><ChevronLeft size={16}/> Studies</a>
-      {s.example && <span className="chip">Example</span>}<span className="chip">{status(s)}</span>
+      {s.example && <span className="rs-state">Example</span>}<span className="rs-state">{status(s)}</span>
     </div>
     <Intro title={s.title} actions={<>
-      <Button tone="soft" disabled={!!pending} onClick={()=>load()} busy={pending==='load'}><RefreshCw/> Refresh</Button>
-      <Button tone="soft" onClick={()=>go('new/'+id)}><Copy/> Duplicate</Button>
+      <Button tone="ghost" disabled={!!pending} onClick={()=>load()} busy={pending==='load'}><RefreshCw/> Refresh</Button>
+      <Button tone="ghost" onClick={()=>go('new/'+id)}><Copy/> Duplicate</Button>
       <Button busy={pending==='report'} disabled={!!pending} onClick={()=>run('report',async()=>{
         saveJSON('study-'+id+'.json',await api('report',{id}))
       })}><Download/> Export report</Button>
@@ -183,7 +183,7 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
       seq.current++
       setData(prev=>prev && {...prev,threads:prev.threads.map(old=>old.id===t.id?t:old)})
     }}/>}
-    {active==='setup' && <div className="rs-split">
+    {active==='setup' && <div className="rs-split rs-paper">
       <div className="panel rs-block stack">
         <h2>Participant brief</h2><p>{s.intro}</p><h3>Task</h3><p>{s.task}</p>
         {s.questions.map((q,i)=><div className="rs-rule" key={q.id}><strong>{i+1}. {q.prompt}</strong>
@@ -214,7 +214,7 @@ function Invitations({s,env,busy,batch,clear,generate}:{s:Study,env:Env,busy:str
   const [confirm,setConfirm]=useState(false)
   const open=s.status==='open'
   const local=['127.0.0.1','localhost','[::1]'].includes(new URL(env.researchUrl).hostname)
-  return <div className="rs-split">
+  return <div className="rs-split rs-paper">
     <section className="stack panel rs-block">
       <h2>{open?'Invite participants':'Enrollment ended'}</h2>
       <dl>{Object.entries({'Invitation slots':s.capacity,'Links created':s.invited,'Used once':s.responses,'Unused links':s.invited-s.responses}).map(([key,v])=><div className="between" key={key}><dt>{key}</dt><dd>{v}</dd></div>)}</dl>
@@ -242,7 +242,7 @@ function Invitations({s,env,busy,batch,clear,generate}:{s:Study,env:Env,busy:str
         <div className="stack"><p>Saved copies will still work until used or enrollment ends. You won’t be able to display these links again.</p>
         <Button tone="danger" onClick={()=>{clear();setConfirm(false);setN('1')}}>Clear from this page</Button></div>
       </Modal>}
-    </div>:<section className="panel rs-block stack">
+    </div>:<section className="panel rs-block stack rs-stub">
       <Shuffle size={30}/><h2>One person, one draw</h2>
       <p>Print and cut the shuffled invitations. Let each person draw one without recording who took which code.</p>
       <p>Anyone with the link can use it. Keep spare copies private and avoid sending codes in a group chat.</p>
@@ -269,5 +269,6 @@ function Slip({link,s,sandbox,local}:{link:string,s:Study,sandbox:boolean,local:
     </div>
   </article>
 }
+
 
 
