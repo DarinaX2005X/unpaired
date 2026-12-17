@@ -106,3 +106,73 @@ test('a stalled wallet balance shares one lookup and leaves the ledger readable'
   assert.equal((await api.treasury({})).balance,null)
   assert.equal(calls,2)
 })
+
+test('publish with a request ID replays the original study, across restart and concurrent retries', async t => {
+  const {r,db,bridge,published} = fixture(t)
+  const count = () => db.prepare('SELECT count(*) AS n FROM studies').get().n
+  const requestId = secret()
+
+  // Two retries of one request race through key generation and create a single study.
+  const [first,second] = await Promise.all([r.publish({setup,requestId}),r.publish({setup,requestId})])
+  assert.equal(first.id,second.id)
+  assert.deepEqual(second,first)
+  assert.equal(count(),1)
+  assert.deepEqual(published,[first.id])
+
+  // The reply was lost. The same request with the same setup in another key order returns the same study.
+  const reordered = Object.fromEntries(Object.entries(setup).reverse())
+  assert.deepEqual(await r.publish({requestId,setup:{...reordered,title:'  ' + setup.title + ' '}}),first)
+  const restarted = createResearch(db,bridge)
+  assert.deepEqual(await restarted.publish({setup,requestId}),first)
+  // A replay reflects the study as it is now, not a stale snapshot.
+  await restarted.invite({id:first.id,hashes:[await invitationHash(secret())]})
+  assert.equal((await restarted.publish({setup,requestId})).invited,1)
+
+  await assert.rejects(restarted.publish({setup:{...setup,reward:20000},requestId}),
+    {status:409,code:'REQUEST_REUSED',message:'This request ID was already used for a different study.'})
+  await assert.rejects(restarted.publish({setup,requestId},true),{code:'REQUEST_REUSED'})
+  for (const bad of ['', 'short', requestId + 'A', requestId.slice(0,42) + '=', requestId.slice(0,42) + '+', 42, null]) {
+    await assert.rejects(restarted.publish({setup,requestId:bad}),{status:400,code:'BAD_INPUT'})
+  }
+  assert.equal(count(),1)
+
+  // Without a request ID every publish creates a new study, exactly as before.
+  const a = await restarted.publish({setup})
+  const b = await restarted.publish({setup})
+  assert.notEqual(a.id,b.id)
+  assert.equal(count(),3)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM publications').get().n,1)
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM publications').all()).includes(requestId))
+})
+
+test('a replay is honoured at the study limit and after the enrollment deadline, new requests are not', async t => {
+  const {r,db} = fixture(t)
+  const requestId = secret()
+  const original = await r.publish({setup,requestId})
+  const insert = db.prepare(`INSERT INTO studies(id,setup,created,example,publicJwk,privateJwk)
+    VALUES(?,?,?,0,'{}','{}')`)
+  for (let i = 1; i < studyLimit; i++) insert.run('old' + i,JSON.stringify(setup),i)
+  assert.equal((await r.publish({setup,requestId})).id,original.id)
+  await assert.rejects(r.publish({setup,requestId:secret()}),{code:'STUDY_LIMIT'})
+  t.mock.timers.enable({apis:['Date'],now:closes + 1})
+  assert.equal((await r.publish({setup,requestId})).id,original.id)
+})
+
+test('studies from before publish replay still load and accept new publications', async t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(`CREATE TABLE studies (
+      id TEXT PRIMARY KEY, setup TEXT NOT NULL, created INTEGER NOT NULL,
+      example INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
+      publicJwk TEXT NOT NULL, privateJwk TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE invitations (tokenHash TEXT PRIMARY KEY, study TEXT NOT NULL REFERENCES studies(id)) STRICT;`)
+  db.prepare(`INSERT INTO studies(id,setup,created,example,publicJwk,privateJwk) VALUES('legacy',?,1,0,'{}','{}')`)
+    .run(JSON.stringify(setup))
+  const stats = () => ({claimed:0,submitted:0,confirmed:0,acknowledged:0})
+  const r = createResearch(db,{publish() {},close() {},stats})
+  assert.deepEqual((await r.studies({})).map(s => s.id),['legacy'])
+  const requestId = secret()
+  const study = await r.publish({setup,requestId})
+  assert.equal((await r.publish({setup,requestId})).id,study.id)
+})

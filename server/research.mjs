@@ -28,6 +28,15 @@ const setupSchema = z.strictObject({
   questions:z.array(question).min(1).max(15)
 }).refine(s => new Set(s.questions.map(q => q.id)).size === s.questions.length)
 
+// Stable JSON with sorted object keys, so equal setups hash equally whatever their key order.
+function canonical(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}'
+  }
+  return JSON.stringify(value)
+}
+
 function parse(shape, body) {
   const result = z.strictObject(shape).safeParse(body)
   if (!result.success) invalid()
@@ -81,6 +90,9 @@ export function createResearch(db, bridge) {
       author TEXT NOT NULL, body TEXT NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS byThread ON messages(thread,seq);
+    CREATE TABLE IF NOT EXISTS publications (
+      requestHash TEXT PRIMARY KEY, study TEXT UNIQUE NOT NULL REFERENCES studies(id), setupHash TEXT NOT NULL
+    ) STRICT;
   `)
 
   // Callbacks must be synchronous. Never hold a write lock while signing.
@@ -156,7 +168,19 @@ export function createResearch(db, bridge) {
       return db.prepare('SELECT id FROM studies ORDER BY created DESC,rowid DESC').all().map(r => study(r.id))
     },
     async publish(body,example=false) {
-      const {setup} = parse({setup:setupSchema},body)
+      const {setup,requestId} = parse({setup:setupSchema,requestId:secret.optional()},body)
+      // A retried publish whose reply was lost returns the study it already created.
+      const requestHash = requestId && digest(requestId)
+      const setupHash = digest(canonical([setup,Boolean(example)]))
+      function published() {
+        const row = requestHash && db.prepare('SELECT study,setupHash FROM publications WHERE requestHash=?').get(requestHash)
+        if (row && row.setupHash !== setupHash) {
+          fail(409,'REQUEST_REUSED','This request ID was already used for a different study.')
+        }
+        return row?.study
+      }
+      const prior = published()
+      if (prior) return study(prior)
       checkWindow(setup)
       roomForStudy()
       const id = random()
@@ -164,14 +188,21 @@ export function createResearch(db, bridge) {
       const publicKey = await crypto.subtle.exportKey('jwk',keys.publicKey)
       const privateKey = await crypto.subtle.exportKey('jwk',keys.privateKey)
       const {title,reward,capacity,memoTest,claimOpens,claimExpires} = setup
-      write(() => {
+      // A concurrent publish with the same request ID may have committed during key generation.
+      const winner = write(() => {
+        const raced = published()
+        if (raced) return raced
         checkWindow(setup)
         roomForStudy()
         db.prepare(`INSERT INTO studies(id,setup,created,example,publicJwk,privateJwk) VALUES(?,?,?,?,?,?)`)
           .run(id,JSON.stringify(setup),Date.now(),Number(example),JSON.stringify(publicKey),JSON.stringify(privateKey))
+        if (requestHash) {
+          db.prepare('INSERT INTO publications(requestHash,study,setupHash) VALUES(?,?,?)').run(requestHash,id,setupHash)
+        }
         bridge.publish({id,title,reward,capacity,memoTest,publicKey,claimOpens,claimExpires,example})
+        return id
       })
-      return study(id)
+      return study(winner)
     },
     async close(body) {
       const {id} = parse({id:safe}, body)

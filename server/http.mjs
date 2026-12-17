@@ -24,7 +24,7 @@ const routes = {
       conversation: ['returnKey'], respond: ['returnKey', 'text'],
     },
     admin: {
-      studies: [], publish: ['setup'], close: ['id'], invite: ['id', 'hashes'],
+      studies: [], publish: ['setup', 'requestId?'], close: ['id'], invite: ['id', 'hashes'],
       results: ['id'], followup: ['id', 'threadId', 'text'], report: ['id'],
     },
   },
@@ -100,11 +100,13 @@ async function bodyOf(req, res, fields, optional) {
   } catch {
     return fail(res, 400, 'BAD_INPUT', 'The request contains invalid JSON.')
   }
+  // A trailing ? marks a field that older clients may omit.
+  const names = fields.map(field => field.replace(/\?$/, ''))
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
-      Object.keys(body).some(key => !fields.includes(key))) {
+      Object.keys(body).some(key => !names.includes(key))) {
     return fail(res, 400, 'BAD_INPUT', 'Send a JSON object with only the expected fields.')
   }
-  const missing = fields.find(key => !Object.hasOwn(body, key))
+  const missing = fields.find(key => !key.endsWith('?') && !Object.hasOwn(body, key))
   if (!optional && missing) return fail(res, 400, 'BAD_INPUT', 'Missing required field ' + missing + '.')
   return body
 }

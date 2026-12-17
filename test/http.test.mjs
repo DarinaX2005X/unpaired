@@ -134,3 +134,16 @@ test('static content is restricted to the built app and carries privacy headers'
     assert.equal((await get(path)).status, 404)
   }
 })
+
+test('publish accepts an optional request ID and still requires the setup', async t => {
+  const r = await start(t, 'research', { publish: echo, close: echo })
+  const call = (verb, body) => r(verb, body, { authorization })
+  assert.deepEqual((await call('publish', { setup: {} })).data, [{ setup: {} }])
+  assert.deepEqual((await call('publish', { setup: {}, requestId: 'id' })).data, [{ setup: {}, requestId: 'id' }])
+  for (const body of [{ requestId: 'id' }, { setup: {}, requestId: 'id', extra: 1 }, { setup: {}, 'requestId?': 'id' }]) {
+    assert.equal((await call('publish', body)).status, 400)
+  }
+  // The optional marker belongs to publish only.
+  assert.equal((await call('close', { id: 'x', requestId: 'id' })).status, 400)
+  assert.equal((await call('close', {})).status, 400)
+})
