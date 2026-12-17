@@ -1,4 +1,9 @@
 export type Mode = 'sandbox' | 'testnet'
+export type EvidenceReceipt = {
+ scope:'application'|'wallet'; network:'Zcash public testnet'; txid:string; height:number
+ receiverMemoMatched:boolean; acknowledged:boolean|null; consensusBranchId?:string
+}
+export type Evidence = {receipts:EvidenceReceipt[]}
 export type Policy = {
  id:string; title:string; reward:number; capacity:number; memoTest:boolean; publicKey:JsonWebKey
  claimOpens:number; claimExpires:number; example:boolean

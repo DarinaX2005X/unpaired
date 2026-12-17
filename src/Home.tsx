@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChevronDown, NotebookPen, MessagesSquare, Wallet } from 'lucide-react'
-import type { Env } from '../shared/types'
-import { Button } from './ui'
+import { ArrowRight, ArrowUpRight, ChevronDown, NotebookPen, MessagesSquare, Wallet, ReceiptText, Copy } from 'lucide-react'
+import type { Env, Evidence, EvidenceReceipt } from '../shared/types'
+import { api, Button, copy, Modal } from './ui'
 import '@fontsource-variable/newsreader/wght-italic.css'
 import './home.css'
 
@@ -78,6 +78,52 @@ function Pair(){
   </button>
 }
 
+function TestReceipt({receipt:r}:{receipt:EvidenceReceipt}){
+  const [status,setStatus] = useState('')
+  const title = r.scope==='application'?'Unpaired study payout':'Standalone wallet test'
+  async function copyId(){
+    try {await copy(r.txid);setStatus('Copied')}
+    catch {setStatus('Select the ID above to copy it manually.')}
+  }
+  return <section className="up-record">
+    <h3>{title}</h3>
+    <p>{r.network} · Block {r.height}</p>
+    {r.consensusBranchId&&<p>Consensus branch ID <code>{r.consensusBranchId}</code></p>}
+    <code className="up-transaction">{r.txid}</code>
+    <div className="row">
+      <button className="up-copy-id" aria-label={'Copy transaction ID for '+title} onClick={copyId}><Copy size={15}/>Copy transaction ID</button>
+      <span role="status">{status}</span>
+    </div>
+    <p>{r.receiverMemoMatched?'The receiving wallet decrypted the expected memo.':'A matching memo was not verified.'}
+      {r.scope==='wallet'?' This test ran outside Unpaired.':r.acknowledged?' Unpaired also recorded the memo acknowledgement.':''}</p>
+  </section>
+}
+
+function TestEvidence(){
+  const [open,setOpen] = useState(false)
+  const [records,setRecords] = useState<Evidence>()
+  const [failed,setFailed] = useState(false)
+  async function show(){
+    setOpen(true)
+    setFailed(false)
+    setRecords(undefined)
+    try {setRecords(await api<Evidence>('evidence'))}
+    catch {setFailed(true)}
+  }
+  return <>
+    <button className="up-evidence" aria-haspopup="dialog" onClick={show}><ReceiptText size={18}/>View testnet evidence</button>
+    {open&&<Modal title="Testnet evidence" onClose={()=>setOpen(false)}>
+      {failed?<p role="alert">Couldn’t load the records. <button className="link" onClick={show}>Retry</button></p>
+        :!records?<p role="status">Loading recorded transactions…</p>
+        :!records.receipts.length?<p role="status">No testnet receipts are available in this build.</p>
+        :<div className="up-proof">
+          <p>These are recorded tests, separate from sandbox activity. You can check the transaction ID and block on a public testnet node. The shielded recipient, amount and memo require wallet access.</p>
+          {records.receipts.map(r=><TestReceipt key={r.txid} receipt={r}/>)}
+        </div>}
+    </Modal>}
+  </>
+}
+
 export default function Home({env}:{env:Env,parts:string[]}){
   const sample = env.mode==='sandbox'
   const studio = env.admin||sample?'#studio':'#admin'
@@ -108,6 +154,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
         <p>Verify tickets and pay shielded addresses without seeing answers or messages.</p>
       </a>
     </section>
+    <div className="up-notes">
     <details className="up-boundary">
       <summary>How does the separation work?<ChevronDown size={18}/></summary>
       <div>
@@ -116,5 +163,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
         {sample&&<p>This sandbox simulates payments and lets you switch roles. Use fictional answers only.</p>}
       </div>
     </details>
+    <TestEvidence/>
+    </div>
   </div>
 }

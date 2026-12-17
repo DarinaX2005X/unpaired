@@ -47,13 +47,31 @@ function secureDirectory(dir) {
   run('icacls.exe', [dir, '/inheritance:r', '/grant:r', '*' + sid + ':(OI)(CI)F'])
 }
 
-function evidence() {
-  try {
-    const {txid, height} = JSON.parse(readFileSync(join(root, 'docs/testnet-evidence.json'), 'utf8'))
-    if (typeof txid === 'string' && /^[0-9a-f]{64}$/i.test(txid) && Number.isSafeInteger(height) && height > 0)
-      return {txid, height}
-  } catch {}
-  throw Object.assign(Error('No public testnet receipt is available.'), {status: 404, code: 'NOT_FOUND'})
+// Fixed, published observations. Never query the operator's wallet or databases.
+export function loadEvidence(dir) {
+  const receipts = []
+  const network = 'Zcash public testnet'
+  for (const [scope, file, label] of [
+    ['application', 'application-evidence.json', 'Application trial'],
+    ['wallet', 'testnet-evidence.json', 'Standalone native wallet trial, independent of the study application'],
+  ]) {
+    try {
+      const record = JSON.parse(readFileSync(join(dir, file), 'utf8'))
+      if (record.network !== network || record.scope !== label) continue
+      const {txid, height, receiverMemoMatched} = scope === 'wallet' ? record.payment : record
+      const acknowledged = scope === 'wallet' ? null : record.acknowledged
+      if (typeof txid !== 'string' || !/^[0-9a-f]{64}$/i.test(txid) ||
+          !Number.isSafeInteger(height) || height <= 0 || typeof receiverMemoMatched !== 'boolean' ||
+          (scope === 'application' && typeof acknowledged !== 'boolean')) continue
+      const receipt = {scope, network, txid, height, receiverMemoMatched, acknowledged}
+      if (scope === 'wallet' && typeof record.consensusBranchId === 'string' &&
+          /^[0-9a-f]{8}$/i.test(record.consensusBranchId)) receipt.consensusBranchId = record.consensusBranchId
+      receipts.push(receipt)
+    } catch {
+      // An absent or unreadable trial does not suppress a separate valid receipt.
+    }
+  }
+  return {receipts}
 }
 
 export async function start(env = process.env) {
@@ -88,9 +106,10 @@ export async function start(env = process.env) {
         ? wallet.inbox(await treasury.receipt(body)) : wallet.demoWallet(body)
       research.sampleInvite = await seedSandbox(research, treasury)
     }
+    const published = loadEvidence(join(root, 'docs'))
     for (const [role, handlers] of Object.entries({research, treasury})) {
       const server = createServer({
-        mode, role, researchUrl, treasuryUrl, handlers: {...handlers, evidence},
+        mode, role, researchUrl, treasuryUrl, handlers: {...handlers, evidence: () => published},
         adminToken: tokens[role], staticDir: join(root, 'dist'),
       })
       servers.push(server)

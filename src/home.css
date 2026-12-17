@@ -93,8 +93,16 @@
 .up-access a:is(:hover,:focus-visible) svg:last-child {transform:translateX(4px)}
 .up-access a:is(:hover,:focus-visible) span {text-decoration:underline;text-underline-offset:4px}
 .up-access p {margin-top:10px;max-width:350px;font-size:15px;color:#54534c;text-wrap:pretty}
-.up-boundary {margin-top:20px;font-size:15px}
-.up-boundary summary {display:flex;align-items:center;gap:8px;cursor:pointer;width:fit-content;font-weight:650}
+.up-notes {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:15px}
+.up-boundary {min-width:0;flex:1 1 295px}
+.up-boundary summary,.up-evidence,.up-copy-id {display:flex;align-items:center;gap:8px;cursor:pointer;width:fit-content;font-weight:650;min-height:42px}
+.up-notes summary:hover,.up-evidence:hover,.up-copy-id:hover {text-decoration:underline;text-underline-offset:4px}
+.up-proof {font-size:15px}
+.up-record {border-top:1px solid var(--line);padding-top:16px;margin-top:18px}
+.up-record h3 {margin-bottom:5px}
+.up-record p,.up-record [role=status] {font-size:14px;color:#54534c}
+.up-transaction {display:block;background:var(--paper);border-radius:8px;font:14px/1.5 monospace;overflow-wrap:anywhere;user-select:all;padding:10px;margin-top:8px}
+.up-copy-id {font-size:14px}
 .up-boundary summary::-webkit-details-marker {display:none}
 .up-boundary[open] svg {transform:rotate(180deg)}
 .up-boundary div {max-width:76ch;color:#54534c}
