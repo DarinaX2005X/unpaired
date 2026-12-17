@@ -55,3 +55,33 @@ test('a failed lookup never erases a recorded transaction or reopens it for send
   assert.equal((await api.reconcile({id})).state, 'confirmed')
   assert.equal(sends, 1)
 })
+
+test('public claims cannot pile up wallet address checks', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'unpaired-payments-'))
+  t.after(() => rmSync(dir, {recursive: true, force: true}))
+  let live = 0, peak = 0
+  const held = []
+  t.mock.method(childProcess, 'execFile', (_binary, args, _opts, callback) => {
+    assert.equal(args.at(-1), 'validate')
+    live++
+    peak = Math.max(peak, live)
+    held.push(() => { live--; callback(null, '{"valid":true}') })
+    return {stdin: new Writable({write(_chunk, _encoding, done) { done() }})}
+  })
+  const wallet = createWallet(memory(t), 'testnet', {UNPAIRED_TAZ_DIR: dir, UNPAIRED_TAZ_FUNDING: 'a'.repeat(64)})
+  const api = createTreasury(memory(t), wallet)
+  api._publish(terms)
+  const pass = await ticket()
+  const flood = Promise.allSettled(Array.from({length: 24},
+    () => api.redeem({pass, address: shielded, receiptKey: token()})))
+  // Give every request time to authenticate and reach the address check.
+  await new Promise(resolve => setTimeout(resolve, 400))
+  assert.ok(peak <= 4, 'concurrent address checks: ' + peak)
+  assert.ok(peak >= 1)
+  for (const release of held.splice(0)) release()
+  const results = await flood
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1)
+  for (const r of results.filter(r => r.status === 'rejected'))
+    assert.ok(['USED', 'UNAVAILABLE'].includes(r.reason.code), r.reason.code)
+  assert.equal(live, 0)
+})

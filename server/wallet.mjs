@@ -164,6 +164,20 @@ function testnet(db, secret, env) {
     const data = await cli(dir,'validate',{address})
     return z.boolean().parse(data.valid)
   }
+  // Public claims reach the address check, so one ticket holder could otherwise start an
+  // unbounded number of signer processes. Excess checks fail fast as unavailable.
+  const checkLimit = 4
+  let checking = 0
+  async function publicValidate(address) {
+    if (typeof address !== 'string' || !/^utest1[a-z0-9]{20,2042}$/.test(address)) return false
+    if (checking >= checkLimit) throw Error('Wallet busy.')
+    checking++
+    try {
+      return await validate(address)
+    } finally {
+      checking--
+    }
+  }
   async function available(txid) {
     const data = await cli(dir,'balance',{txid})
     if (data.txid !== txid || data.spent !== false || !Number.isSafeInteger(data.tip) || data.tip < 1 ||
@@ -176,7 +190,7 @@ function testnet(db, secret, env) {
       .run(txid,id,txid).changes) throw Error('Wallet transaction conflict.')
   }
   return {
-    mode:'testnet', validate, inbox:forbidden, demoWallet:forbidden,
+    mode:'testnet', validate:publicValidate, inbox:forbidden, demoWallet:forbidden,
     // Proof is meaningful only while Treasury still holds the matching preflight
     // marker. Never infer non-broadcast from a missing wallet row alone.
     preflightTag(id, op) {
