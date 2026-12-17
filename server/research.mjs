@@ -161,15 +161,21 @@ export function createResearch(db, bridge) {
       return study(id)
     },
     async invite(body) {
-      const {id,count} = parse({id:safe,count:z.int().min(1).max(200)},body)
+      const {id,hashes} = parse({id:safe,hashes:z.array(secret).min(1).max(200)},body)
+      if (new Set(hashes).size !== hashes.length) invalid()
       return write(() => {
         const current = study(id)
+        const find = db.prepare('SELECT study FROM invitations WHERE tokenHash=?')
+        const existing = hashes.map(hash => find.get(hash))
+        // An acknowledged batch can be retried even after capacity or enrollment closes.
+        // This never reactivates used invitations or inserts a partially overlapping batch.
+        if (existing.every(row => row?.study === id)) return {invited:current.invited}
+        if (existing.some(Boolean)) fail(409,'CONFLICT','Invitation codes overlap an existing batch.')
         if (current.status !== 'open') fail(409,'CLOSED','Enrollment has ended.')
-        if (current.invited + count > current.capacity) fail(409,'CAPACITY','Not enough invitation slots remain.')
-        const tokens = Array.from({length:count}, () => random(32))
+        if (current.invited + hashes.length > current.capacity) fail(409,'CAPACITY','Not enough invitation slots remain.')
         const insert = db.prepare('INSERT INTO invitations(tokenHash,study) VALUES(?,?)')
-        for (const token of tokens) insert.run(digest(token),id)
-        return {tokens}
+        for (const hash of hashes) insert.run(hash,id)
+        return {invited:current.invited + hashes.length}
       })
     },
     async enter(body) {

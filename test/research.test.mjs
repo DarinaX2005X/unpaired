@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createResearch } from '../server/research.mjs'
+import { invitationHash } from '../shared/invitations.mjs'
 import { blind, finish, verify } from '../shared/tickets.mjs'
 
 const secret = () => randomBytes(32).toString('base64url')
@@ -48,6 +49,24 @@ test('publish rolls back if treasury declines the policy', async t => {
   assert.deepEqual(await r.studies({}),[])
 })
 
+test('lost final invitation response can be replayed after restart without spending more slots', async t => {
+  const {r,db,bridge,policies} = fixture(t)
+  const {id} = await r.publish({setup})
+  const tokens = [secret(),secret()]
+  const hashes = await Promise.all(tokens.map(invitationHash))
+  await assert.rejects(r.invite({id,hashes:[hashes[0],hashes[0]]}),{code:'BAD_INPUT'})
+  await assert.rejects(r.invite({id,count:1}),{code:'BAD_INPUT'})
+  await r.invite({id,hashes}) // Commit succeeds but its HTTP reply never reaches Studio.
+  const retry = createResearch(db,bridge)
+  assert.deepEqual(await retry.invite({id,hashes}),{invited:2})
+  await assert.rejects(retry.invite({id,hashes:[hashes[0],secret()]}),{code:'CONFLICT'})
+  await assert.rejects(retry.invite({id,hashes:[secret()]}),{code:'CAPACITY'})
+  for (const token of tokens) assert.equal((await retry.enter({token})).id,id)
+  assert.deepEqual(db.prepare('SELECT tokenHash FROM invitations').all().map(row=>row.tokenHash).sort(),[...hashes].sort())
+  assert.equal(policies.get(id).capacity,2)
+  assert.equal((await retry.results({id})).study.invited,2)
+})
+
 test('two responses, reverse ticket verification, private threads and replay after early close', async t => {
   const {r,db,policies,closed,bridge} = fixture(t)
   const {id} = await r.publish({setup},true)
@@ -57,8 +76,10 @@ test('two responses, reverse ticket verification, private threads and replay aft
   assert.deepEqual(Object.keys(policy).sort(),[
     'id','title','reward','capacity','memoTest','publicKey','claimOpens','claimExpires','example'
   ].sort())
-  const {tokens:[a,b]} = await r.invite({id,count:2})
-  await assert.rejects(r.invite({id,count:1}),{code:'CAPACITY'})
+  const [a,b] = [secret(),secret()]
+  const hashes = await Promise.all([a,b].map(invitationHash))
+  await r.invite({id,hashes})
+  await assert.rejects(r.invite({id,hashes:[secret()]}),{code:'CAPACITY'})
   const session = await r.enter({token:a})
   const pub = await crypto.subtle.importKey('jwk',session.publicKey,{name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
   const first = await blind(pub,id), second = await blind(pub,id)
@@ -73,6 +94,8 @@ test('two responses, reverse ticket verification, private threads and replay aft
   const [result,again] = await Promise.all([r.submit(left),r.submit(left)])
   assert.ok(result.reply === again.reply)
   const other = await r.submit(right)
+  assert.deepEqual(await r.invite({id,hashes}),{invited:2})
+  await assert.rejects(r.enter({token:a}),{code:'USED'})
   const ticketB = await finish(pub,second.state,other.reply)
   const ticketA = await finish(pub,first.state,result.reply)
   const serialB = await verify(pub,id,ticketB)
@@ -114,7 +137,8 @@ test('two responses, reverse ticket verification, private threads and replay aft
 test('competing requests release one signature, and close blocks a pending new submission', async t => {
   const {r} = fixture(t)
   const {id} = await r.publish({setup})
-  const {tokens:[token,unused]} = await r.invite({id,count:2})
+  const [token,unused] = [secret(),secret()]
+  await r.invite({id,hashes:await Promise.all([token,unused].map(invitationHash))})
   const session = await r.enter({token})
   const pub = await crypto.subtle.importKey('jwk',session.publicKey,{name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
   const requests = await Promise.all([blind(pub,id),blind(pub,id)])

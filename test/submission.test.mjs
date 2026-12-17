@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes} from 'node:crypto'
+import {invitationHash} from '../shared/invitations.mjs'
 import {createResearch} from '../server/research.mjs'
 import {blind,finish,verify} from '../shared/tickets.mjs'
 import {prepareAnswers,editableDraft} from '../src/submission.mjs'
@@ -18,7 +19,8 @@ test('a rejected optional blank can be edited, and uncertain delivery retains th
       {id:'extra',prompt:'Anything else?',type:'text',required:false}
     ]
   }})
-  const {tokens:[token]}=await r.invite({id,count:1})
+  const token=randomBytes(32).toString('base64url')
+  await r.invite({id,hashes:[await invitationHash(token)]})
   const session=await r.enter({token})
   const key=await crypto.subtle.importKey('jwk',session.publicKey,{name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
   const answers={review:'  It was hard.\n',extra:' \t\n\u00a0'}

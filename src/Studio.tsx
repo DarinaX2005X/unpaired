@@ -1,20 +1,62 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import QRCode from 'qrcode'
 import { ArrowUpRight, ChevronLeft, Copy, Download, ExternalLink, Plus, Printer, RefreshCw, ChartColumn, Shuffle, Trash2, QrCode } from 'lucide-react'
 import type { Env, Study, Thread } from '../shared/types'
-import { api, money, when, saveJSON, copy, Button, Intro, Notice, Empty, Modal } from './ui'
+import { api, AppError, secret, money, when, saveJSON, copy, Button, Intro, Notice, Empty, Modal } from './ui'
+import { invitationHash } from '../shared/invitations.mjs'
 import { Results, Responses, Comparison } from './Results'
 import './studio.css'
 
 type Detail = {study:Study,threads:Thread[]}
-const batches = new Map<string,string[]>()
-const issuing = new Set<symbol>()
+type Batch = {state:'issuing'|'retry',links:string[]}|{state:'ready',links:string[],invited:number}
+const batches = new Map<string,Batch>()
+const listeners = new Set<()=>void>()
+function subscribe(fn:()=>void){
+  listeners.add(fn)
+  return ()=>{listeners.delete(fn)}
+}
+function setBatch(id:string,value?:Batch){
+  if(value)batches.set(id,value)
+  else batches.delete(id)
+  listeners.forEach(fn=>fn())
+}
 export function hasPrivateLinks(){
-  return batches.size>0 || issuing.size>0
+  return batches.size>0
 }
 export function forgetPrivateLinks(){
   batches.clear()
-  issuing.clear()
+  listeners.forEach(fn=>fn())
+}
+
+async function register(id:string,origin:string,count:number){
+  const previous=batches.get(id)
+  if(previous && previous.state!=='retry')return
+  const links=previous?.links??Array.from({length:count},()=>new URL('/#join/'+secret(),origin).href)
+  const current:Batch={state:'issuing',links}
+  setBatch(id,current)
+  try{
+    // Keep the display order independent of the registration order across retries.
+    const hashes=await Promise.all(links.map(link=>invitationHash(link.split('#join/')[1])))
+    hashes.sort()
+    for(let attempt=0;attempt<2;attempt++){
+      if(batches.get(id)!==current)return
+      try {
+        const {invited}=await api<{invited:number}>('invite',{id,hashes})
+        if(!Number.isInteger(invited))throw new Error('Unexpected registration response.')
+        // Neither a delayed reply nor a retry may resurrect links after sign-out.
+        if(batches.get(id)===current)setBatch(id,{state:'ready',links,invited})
+        return
+      } catch(e) {
+        if(attempt===0 && e instanceof AppError && e.code==='NETWORK')continue
+        throw e
+      }
+    }
+  } catch(e) {
+    if(batches.get(id)!==current)return
+    const declined=e instanceof AppError && ['CLOSED','CAPACITY','CONFLICT','BAD_INPUT','NOT_FOUND'].includes(e.code)
+    setBatch(id,declined?undefined:{state:'retry',links})
+    throw e
+  }
 }
 const guard = (event:BeforeUnloadEvent) => {
   if (hasPrivateLinks()) {event.preventDefault(); event.returnValue = true}
@@ -78,7 +120,7 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
   const [error,setError] = useState('')
   const [pending,setPending] = useState('')
   const [confirm,setConfirm] = useState(false)
-  const [batch,setBatch] = useState(batches.get(id))
+  const batch=useSyncExternalStore(subscribe,()=>batches.get(id))
   const seq=useRef(0)
   async function run(action:string,fn:()=>Promise<void>) {
     setPending(action);setError('')
@@ -95,6 +137,12 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
     else void run('load',task)
   }
   useEffect(()=>{load()},[id])
+  useEffect(()=>{
+    if(batch?.state==='ready' && data && data.study.invited<batch.invited){
+      setData(prev=>prev && {...prev,study:{...prev.study,invited:Math.max(prev.study.invited,batch.invited)}})
+      load(true)
+    }
+  },[batch,data?.study.invited])
   useEffect(()=>{
     const refresh=()=>{if(!pending && !document.hidden)load(true)}
     window.addEventListener('focus',refresh)
@@ -121,27 +169,16 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
       <a key={k} aria-current={active===k?'page':undefined} href={'#study/'+id+'/'+k}>{label}{k==='invite' && batch?' •':''}</a>)}</nav>
     {alert}
     {active==='results' && <Results study={s} threads={threads}/>}
-    {active==='invite' && <Invitations s={s} env={env} busy={pending} batch={batch}
-      clear={()=>{batches.delete(id);setBatch(undefined)}}
-      generate={count=>run('invite',async()=>{
-        const operation=Symbol()
-        issuing.add(operation)
-        let tokens:string[]
-        try {
-          const issued=await api<{tokens:string[]}>('invite',{id,count})
-          // A reply arriving after sign-out must never restore private links.
-          if(!issuing.has(operation))return
-          tokens=issued.tokens
-        } finally {issuing.delete(operation)}
-        for(let i=tokens.length-1;i>0;i--){
-          const j=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*(i+1))
-          ;[tokens[i],tokens[j]]=[tokens[j],tokens[i]]
-        }
-        const links=tokens.map(t=>new URL('/#join/'+t,env.researchUrl).href)
-        batches.set(id,links);setBatch(links)
-        replaceStudy({...s,invited:s.invited+count})
-        load(true)
-      })}/>}
+    {active==='invite' && (batch && batch.state!=='ready' ?
+      <div className="panel stack rs-block">
+        {batch.state==='issuing'?<p role="status">Registering invitations… Keep this tab open.</p>:<>
+          <p>Registration is unconfirmed. Keep this tab open and retry with the same links, even if all slots appear taken. Retrying won’t reserve extra slots.</p>
+          <div><Button disabled={!!pending} onClick={()=>run('invite',()=>register(id,env.researchUrl,batch.links.length))}>Retry registration</Button></div>
+        </>}
+      </div>:
+      <Invitations s={s} env={env} busy={pending} batch={batch?.links}
+        clear={()=>setBatch(id)}
+        generate={count=>run('invite',()=>register(id,env.researchUrl,count))}/>)}
     {active==='responses' && <Responses study={s} threads={threads} update={t=>{
       seq.current++
       setData(prev=>prev && {...prev,threads:prev.threads.map(old=>old.id===t.id?t:old)})

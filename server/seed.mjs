@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
+import { invitationHash } from '../shared/invitations.mjs'
 import { blind, finish } from '../shared/tickets.mjs'
 
 const secret = () => randomBytes(32).toString('base64url')
@@ -85,7 +86,8 @@ export async function seedSandbox(research, treasury) {
   for (const release of releases) {
     if (existing.some(s => s.example && s.title === release.title)) continue
     const {id} = await research.publish({setup: setup(release)}, true)
-    const {tokens} = await research.invite({id, count: release.rows.length})
+    const tokens = release.rows.map(() => secret())
+    await research.invite({id, hashes: await Promise.all(tokens.map(invitationHash))})
     const passes = []
     for (const [i, row] of release.rows.entries()) passes.push(await issue(research, tokens[i], row))
     if (release === releases[0]) await research.close({id})
@@ -104,8 +106,9 @@ export async function seedSandbox(research, treasury) {
         s.memoTest && !s.claimOpens && s.status === 'open' && s.invited < s.capacity)
         ?? await research.publish({setup: setup(release)}, true)
       try {
-        const {tokens} = await research.invite({id: study.id, count: 1})
-        return {token: tokens[0]}
+        const token = secret()
+        await research.invite({id: study.id, hashes: [await invitationHash(token)]})
+        return {token}
       } catch (error) {
         if (!['CLOSED', 'CAPACITY'].includes(error.code)) throw error
       }
