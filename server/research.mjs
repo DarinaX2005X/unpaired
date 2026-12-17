@@ -1,0 +1,244 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { z } from 'zod'
+import { generateKeys, sign } from '../shared/tickets.mjs'
+
+const random = (size = 16) => randomBytes(size).toString('base64url')
+const digest = data => createHash('sha256').update(data).digest('base64url')
+const fail = (status, code, message) => { throw Object.assign(new Error(message), {status, code}) }
+const invalid = () => fail(400, 'BAD_INPUT', 'Check the request fields and try again.')
+const used = () => fail(409, 'USED', 'This invitation has already been used.')
+const safe = z.string().regex(/^[A-Za-z0-9_-]{1,96}$/).refine(s => !(s in Object.prototype) && s !== 'prototype')
+const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
+  .refine(s => Buffer.from(s,'base64url').toString('base64url') === s)
+const text = limit => z.string().max(limit).trim().min(1).refine(s => !s.includes('\0') && s.isWellFormed())
+const date = z.int().min(0).max(8640000000000000)
+const question = z.strictObject({
+  id:safe, type:z.enum(['rating','choice','text']), prompt:text(300), required:z.boolean(),
+  options:z.array(text(150)).min(2).max(10).optional()
+}).refine(q => q.type === 'choice'
+  ? q.options && new Set(q.options).size === q.options.length : q.options === undefined)
+const setupSchema = z.strictObject({
+  title:text(90), intro:text(700), task:text(1000), capacity:z.int().min(1).max(200),
+  reward:z.int().min(10000).max(100000000), memoTest:z.boolean(),
+  closes:date, claimOpens:date, claimExpires:date,
+  questions:z.array(question).min(1).max(15)
+}).refine(s => new Set(s.questions.map(q => q.id)).size === s.questions.length)
+
+function parse(shape, body) {
+  const result = z.strictObject(shape).safeParse(body)
+  if (!result.success) invalid()
+  return result.data
+}
+
+function checkWindow({closes,claimOpens,claimExpires}) {
+  if (closes <= Date.now() || (claimOpens && claimOpens < closes) ||
+      claimExpires <= Math.max(closes,claimOpens)) {
+    fail(422, 'WINDOW', 'Choose a future enrollment deadline and a later claim deadline.')
+  }
+}
+
+function validateAnswers(questions, answers) {
+  const values = {}
+  if (Object.keys(answers).some(key => !questions.some(q => q.id === key))) invalid()
+  for (const q of questions) {
+    const value = answers[q.id]
+    if (value === undefined || value === '') {
+      if (q.required) fail(422, 'REQUIRED', 'Complete all required questions.')
+      if (value === '') values[q.id] = ''
+      continue
+    }
+    if ((q.type === 'choice' && !q.options.includes(value)) ||
+        (q.type === 'rating' && !/^[1-5]$/.test(value)) ||
+        (q.type === 'text' && (!value.trim() || !value.isWellFormed() || value.includes('\0')))) invalid()
+    values[q.id] = value
+  }
+  // Question order makes retries independent of JSON property order.
+  return JSON.stringify(values)
+}
+
+export function createResearch(db, bridge) {
+  db.exec(`
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS studies (
+      id TEXT PRIMARY KEY, setup TEXT NOT NULL, created INTEGER NOT NULL,
+      example INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
+      publicJwk TEXT NOT NULL, privateJwk TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS invitations (
+      tokenHash TEXT PRIMARY KEY, study TEXT NOT NULL REFERENCES studies(id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS byStudy ON invitations(study);
+    CREATE TABLE IF NOT EXISTS threads (
+      id TEXT PRIMARY KEY, invitation TEXT UNIQUE NOT NULL REFERENCES invitations(tokenHash),
+      returnHash TEXT UNIQUE NOT NULL, answers TEXT NOT NULL, fingerprint TEXT NOT NULL, reply TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS messages (
+      seq INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id),
+      author TEXT NOT NULL, body TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS byThread ON messages(thread,seq);
+  `)
+
+  // Callbacks must be synchronous. Never hold a write lock while signing.
+  function write(fn) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const value = fn()
+      db.exec('COMMIT')
+      return value
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  function study(id) {
+    const row = db.prepare('SELECT setup,created,example,closed FROM studies WHERE id=?').get(id)
+    if (!row) fail(404,'NOT_FOUND','Study not found.')
+    const setup = JSON.parse(row.setup)
+    const counts = db.prepare(`SELECT count(*) invited, count(t.id) responses
+      FROM invitations i LEFT JOIN threads t ON t.invitation=i.tokenHash WHERE i.study=?`).get(id)
+    return {...setup,id,created:row.created,example:Boolean(row.example),...counts,
+      status:row.closed || setup.closes <= Date.now() ? 'closed' : 'open', stats:bridge.stats(id)}
+  }
+
+  function requireOpen(row) {
+    if (row.closed || JSON.parse(row.setup).closes <= Date.now()) {
+      fail(409,'CLOSED','Enrollment has ended. Existing rewards keep their original claim window.')
+    }
+  }
+
+  function lookup(hash) {
+    const row = db.prepare(`SELECT s.id,s.setup,s.publicJwk,s.example,s.closed,t.fingerprint,t.reply
+      FROM invitations i JOIN studies s ON s.id=i.study
+      LEFT JOIN threads t ON t.invitation=i.tokenHash WHERE i.tokenHash=?`).get(hash)
+    if (!row) fail(404,'NOT_FOUND','Invitation not found.')
+    return row
+  }
+
+  const messages = id => db.prepare(`SELECT author AS "from",body AS text FROM messages
+    WHERE thread=? ORDER BY seq`).all(id).map(m => ({...m}))
+  function conversation(returnKey, body) {
+    const row = db.prepare(`SELECT t.id,s.setup FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
+      JOIN studies s ON s.id=i.study WHERE t.returnHash=?`).get(digest(returnKey))
+    if (!row) fail(404,'NOT_FOUND','Conversation not found.')
+    if (body) db.prepare("INSERT INTO messages(thread,author,body) VALUES (?,'participant',?)").run(row.id,body)
+    return {title:JSON.parse(row.setup).title,messages:messages(row.id)}
+  }
+  const thread = row => ({id:row.id,answers:JSON.parse(row.answers),messages:messages(row.id)})
+  const threads = id => db.prepare(`SELECT t.id,t.answers FROM threads t
+    JOIN invitations i ON i.tokenHash=t.invitation WHERE i.study=? ORDER BY t.id`).all(id)
+
+  return {
+    async studies(body) {
+      parse({},body)
+      return db.prepare('SELECT id FROM studies ORDER BY created DESC,rowid DESC').all().map(r => study(r.id))
+    },
+    async publish(body,example=false) {
+      const {setup} = parse({setup:setupSchema},body)
+      checkWindow(setup)
+      const id = random()
+      const keys = await generateKeys()
+      const publicKey = await crypto.subtle.exportKey('jwk',keys.publicKey)
+      const privateKey = await crypto.subtle.exportKey('jwk',keys.privateKey)
+      const {title,reward,capacity,memoTest,claimOpens,claimExpires} = setup
+      write(() => {
+        checkWindow(setup)
+        db.prepare(`INSERT INTO studies(id,setup,created,example,publicJwk,privateJwk) VALUES(?,?,?,?,?,?)`)
+          .run(id,JSON.stringify(setup),Date.now(),Number(example),JSON.stringify(publicKey),JSON.stringify(privateKey))
+        bridge.publish({id,title,reward,capacity,memoTest,publicKey,claimOpens,claimExpires,example})
+      })
+      return study(id)
+    },
+    async close(body) {
+      const {id} = parse({id:safe}, body)
+      write(() => {
+        if (!db.prepare('UPDATE studies SET closed=1 WHERE id=?').run(id).changes) {
+          fail(404,'NOT_FOUND','Study not found.')
+        }
+        bridge.close(id)
+      })
+      return study(id)
+    },
+    async invite(body) {
+      const {id,count} = parse({id:safe,count:z.int().min(1).max(200)},body)
+      return write(() => {
+        const current = study(id)
+        if (current.status !== 'open') fail(409,'CLOSED','Enrollment has ended.')
+        if (current.invited + count > current.capacity) fail(409,'CAPACITY','Not enough invitation slots remain.')
+        const tokens = Array.from({length:count}, () => random(32))
+        const insert = db.prepare('INSERT INTO invitations(tokenHash,study) VALUES(?,?)')
+        for (const token of tokens) insert.run(digest(token),id)
+        return {tokens}
+      })
+    },
+    async enter(body) {
+      const {token} = parse({token:secret},body)
+      const row = lookup(digest(token))
+      if (row.reply) used()
+      requireOpen(row)
+      return {...JSON.parse(row.setup),id:row.id,publicKey:JSON.parse(row.publicJwk),example:Boolean(row.example)}
+    },
+    async submit(body) {
+      // Zod records silently omit __proto__. Reject it before validating answer keys.
+      if (body?.answers && Object.hasOwn(body.answers, '__proto__')) invalid()
+      const {token,answers,request,returnKey} = parse({
+        token:secret,returnKey:secret,answers:z.record(safe,z.string().max(3000)),
+        request:z.string().regex(/^[A-Za-z0-9_-]{512}$/)
+      },body)
+      if (returnKey === token) invalid()
+      const hash = digest(token)
+      const row = lookup(hash)
+      const data = validateAnswers(JSON.parse(row.setup).questions,answers)
+      const returnHash = digest(returnKey)
+      const fingerprint = digest(JSON.stringify([request,returnHash,data]))
+      function replay(current) {
+        if (current.fingerprint !== fingerprint) used()
+        return {reply:current.reply}
+      }
+      if (row.reply) return replay(row)
+      requireOpen(row)
+      const input = Buffer.from(request,'base64url')
+      const modulus = Buffer.from(JSON.parse(row.publicJwk).n,'base64url')
+      if (input.compare(modulus) >= 0 || !input.some(Boolean)) invalid()
+      const key = db.prepare('SELECT privateJwk FROM studies WHERE id=?').get(row.id)
+      const signingKey = await crypto.subtle.importKey('jwk',JSON.parse(key.privateJwk),
+        {name:'RSA-PSS',hash:'SHA-384'},true,['sign'])
+      const reply = await sign(signingKey,request)
+      // The winner commits answers and reply together. Never release a losing signature.
+      return write(() => {
+        const latest = lookup(hash)
+        if (latest.reply) return replay(latest)
+        requireOpen(latest)
+        const saved = db.prepare(`INSERT INTO threads(id,invitation,returnHash,answers,fingerprint,reply)
+          VALUES(?,?,?,?,?,?) ON CONFLICT(returnHash) DO NOTHING`).run(random(),hash,returnHash,data,fingerprint,reply)
+        if (!saved.changes) fail(409,'CONFLICT','Generate a fresh conversation key.')
+        return {reply}
+      })
+    },
+    async results(body) {
+      const {id} = parse({id:safe},body)
+      return {study:study(id),threads:threads(id).map(thread)}
+    },
+    async report(body) {
+      const {id} = parse({id:safe},body)
+      return {study:study(id),answers:threads(id).map(r => JSON.parse(r.answers))}
+    },
+    async followup(body) {
+      const {id,threadId,text:bodyText} = parse({id:safe,threadId:safe,text:text(2000)},body)
+      const row = db.prepare(`SELECT t.id,t.answers FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
+        WHERE i.study=? AND t.id=?`).get(id,threadId)
+      if (!row) fail(404,'NOT_FOUND','Conversation not found.')
+      db.prepare("INSERT INTO messages(thread,author,body) VALUES (?,'researcher',?)").run(row.id,bodyText)
+      return thread(row)
+    },
+    async conversation(body) {
+      return conversation(parse({returnKey:secret},body).returnKey)
+    },
+    async respond(body) {
+      const data = parse({returnKey:secret,text:text(2000)},body)
+      return conversation(data.returnKey,data.text)
+    }
+  }
+}
+
