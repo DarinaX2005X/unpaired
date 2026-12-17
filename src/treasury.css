@@ -1,6 +1,15 @@
 .tr-page {display:grid; grid-template-columns:minmax(0,1fr); gap:24px; font-variant-numeric:tabular-nums}
 .tr-page .ui-intro {margin-bottom:0}
-.tr-tools select {width:min(23vw,272px); text-overflow:ellipsis}
+.tr-filter {position:relative;width:min(38vw,428px)}
+.tr-filter select {color:transparent;width:100%}
+.tr-filter option {color:var(--ink);background:var(--white)}
+.tr-filter div {position:absolute;inset:0 42px 1px 13px;display:flex;align-items:center;gap:6px;font-weight:600;pointer-events:none;white-space:nowrap}
+.tr-filter span:first-child {overflow:hidden;text-overflow:ellipsis}
+.tr-filter span+span {flex:none}
+@media (forced-colors:active) {
+  .tr-filter div {display:none}
+  .tr-filter select {color:CanvasText}
+}
 .tr-note {
   --stub:29%;
   position:relative; isolation:isolate; display:grid;
@@ -100,7 +109,7 @@
 @media (max-width:740px) {
   .tr-page {gap:18px}
   .tr-page .ui-intro > .row,.tr-tools {width:100%}
-  .tr-tools select {flex:1;min-width:0}
+  .tr-filter {flex:1;min-width:0}
   .tr-note {grid-template-columns:minmax(0,1fr) 30%;--stub:0%}
   .tr-limit {padding:21px 0 22px 20px}
   .tr-limit strong {font-size:clamp(29px,15cqi,50px)}

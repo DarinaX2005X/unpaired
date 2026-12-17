@@ -243,13 +243,18 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
   const pending = payments.filter(p=>p.state !== 'confirmed')
   const visible = paid ? payments.filter(p=>p.state === 'confirmed') : pending
   const detail = payments.find(p=>p.id === selected)
+  const filter = funds.find(f=>f.id===fundId)
+  const filterName = filter ? (filter.example ? 'Example · ' : '') + filter.title : 'All studies'
   const stale = syncError && (ledger ? 'Showing the last known status. ' : '') + syncError
   return <div className="tr-page">
     <Intro title="Private treasury" actions={<div className="row tr-tools">
-      <select aria-label="Filter by study" value={fundId} onChange={e=>{setFundId(e.target.value); setPaid(false); setOutcome(''); setIssue('')}}>
-        <option value="">All studies</option>
-        {ledger?.funds.map(f=><option key={f.id} value={f.id}>{f.example ? 'Example · ' : ''}{f.title} · {f.id.slice(-6)}</option>)}
-      </select>
+      <div className="tr-filter">
+        <select aria-label="Filter by study" title={filterName} value={fundId} onChange={e=>{setFundId(e.target.value); setPaid(false); setOutcome(''); setIssue('')}}>
+          <option value="">All studies</option>
+          {ledger?.funds.map(f=><option key={f.id} value={f.id}>{f.example ? 'Example · ' : ''}{f.title} · {f.id.slice(-6)}</option>)}
+        </select>
+        <div aria-hidden="true"><span>{filterName}</span>{filter && <span>· {filter.id.slice(-6)}</span>}</div>
+      </div>
       <Button tone="ghost" busy={refreshing} disabled={!!working} onClick={()=>refresh(true)}><RefreshCw/>Refresh</Button>
     </div>}>
       {demo ? 'Simulated payments only. No funds move.' : 'Shielded testnet payments only.'}
