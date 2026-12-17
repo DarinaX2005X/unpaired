@@ -1,0 +1,17 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+*.local
+*.log
+*.db*
+*.sqlite*
+.env*
+*.pem
+*.key
+*.wallet
+*.seed
+*.secret
+target/
+data/
+.DS_Store
