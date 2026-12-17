@@ -34,12 +34,12 @@ The workflow has a practical precedent. At [Mexico Tech Week](https://forum.zcas
 
 On **Zcash testnet**, Treasury sends test coins (TAZ) to a shielded destination through a [Rust client](tools/taz/) using `librustzcash`, `orchard` and `lightwalletd`. If the study enables the memo exercise, the payment carries a phrase. Once paid, testers can look for it in their wallet and enter it on their receipt. Researchers see a count of matches. A match shows knowledge of the phrase, and silence could mean someone skipped the exercise.
 
-Select **View testnet evidence** on the home page to inspect two recorded transfers.
+Select **View testnet evidence** on the [local home page](http://127.0.0.1:4321/) to inspect two recorded transfers.
 
 | Testnet block | What we checked |
 | --- | --- |
-| [4,756,520 · Application](docs/application-evidence.json) | An automated Chromium session submitted synthetic feedback and exercised the payout flow. Unpaired rejected an unsupported destination and a wrong phrase. One claim led to one confirmed payment and one acknowledgement. |
-| [4,756,491 · Native wallet](docs/testnet-evidence.json) | Two disposable profiles on one host checked the shielded amount, memo and change independently of the study app. |
+| [4,756,520 · Unpaired study payout](docs/application-evidence.json) | An automated Chromium session submitted synthetic feedback and exercised the payout flow. Unpaired rejected an unsupported destination and a wrong phrase. One claim led to one confirmed payment and one acknowledgement. |
+| [4,756,491 · Standalone wallet test](docs/testnet-evidence.json) | Two disposable profiles on one host checked the shielded amount, memo and change independently of the study app. |
 
 A public observer can check the transaction IDs and blocks. Verifying the recorded wallet observations requires private access because the chain alone [doesn’t reveal the shielded recipient, amount or memo](https://z.cash/learn/is-zcash-traceable/).
 
@@ -65,8 +65,7 @@ npm run demo
 
 Wait for both URLs. The first launch generates signing keys and two example studies with synthetic feedback. Node may print an experimental SQLite warning.
 
-- [Open Research Studio](http://127.0.0.1:4321/#studio) or [try a sample as a participant](http://127.0.0.1:4321/#try).
-- [Open Private Treasury](http://127.0.0.1:4322/#treasury) in a separate tab.
+Open [Unpaired](http://127.0.0.1:4321/) and choose **Studio** for the walkthrough below. **Try a study** opens a separate example with a new invitation. **Treasury** opens the payment workspace on [port 4322](http://127.0.0.1:4322/#treasury).
 
 Use the exact loopback host. Stop with Ctrl+C and restart the built app with `npm start`. Data persists under `data/sandbox`. To start fresh without deleting prior studies, set `UNPAIRED_DATA_DIR` to a new private directory. If either port is busy, set `UNPAIRED_RESEARCH_PORT` and `UNPAIRED_TREASURY_PORT` to distinct free ports and use the printed URLs.
 
@@ -76,14 +75,16 @@ Loopback links point to the device opening them. See [phone setup](docs/phone.md
 
 **Five-minute walkthrough.** Use fictional data and keep each tab open.
 
-1. **Studio.** Choose **New study → Wallet test**. Review **Questions**, then in **Rewards** leave claims immediate, enable the optional memo test and publish. Select **Create invitation → Open study**.
-2. **Tester.** Start the study. Simulate getting stuck with **No**, **1** and “I looked in Settings.” Submit. Both passes should appear despite the low score.
-3. **Follow-up.** In Studio, refresh the study and open **Responses**. Ask “What did you expect to see there?” Return to the tester tab and select **Open conversation** to reply. No wallet is involved.
-4. **Claim.** From the two passes, choose **Open in Treasury → Use a simulated wallet → Review claim → Claim 0.01 TAZ**. Keep the receipt. Open the same reward ticket again in a fresh tab. It should report a used ticket, with only one payment in the queue.
-5. **Treasury.** In the operator tab, refresh and filter by the new study. Choose **Review → Approve simulation → Check confirmation**. Refresh the tester’s receipt. Payment should be confirmed before any memo exercise.
-6. **Inspect.** Optionally open the simulated inbox and enter its phrase. Refresh **Results** in Studio. Compare **Export report** with **Finance JSON** in Treasury. The answer belongs in the research report and the transaction reference in the finance report. Neither should include the conversation.
+1. **Study archive.** Choose **New study → Wallet test**. Review **Questions**. Under **Rewards**, leave **Claims open** set to **Immediately**, enable **Offer an optional wallet memo test** and select **Publish study**.
+2. **Invitations.** Choose **Create invitation → Open study**. In the new tab select **Start study**, then simulate getting stuck with **No**, **1** and “I looked in Settings.” Choose **Submit feedback**. Both passes should appear despite the low score.
+3. **Follow-up.** In Studio, choose **Refresh → Responses**. Ask “What did you expect to see there?” and select **Send message**. Back on **Your passes**, choose **Open conversation** to reply.
+4. **Claim.** From **Your passes**, choose **Open in Treasury → Use a simulated wallet → Review claim → Claim 0.01 TAZ**. Keep the receipt tab open. Reopen the same ticket in a fresh tab. It should report a used ticket.
+5. **Approval.** On the receipt, choose **Sandbox operator**. In **Private treasury**, filter by the new study. Expect one queued payment. Select **Review → Approve simulation → Check confirmation → Done**. Back on the receipt, choose **Refresh status**. Look for **Payment confirmed** before entering any phrase.
+6. **Inspect.** Choose **Open simulated wallet inbox**, enter the phrase and select **Confirm phrase**. In Studio, refresh **Results**. Compare **Export report** with **Finance JSON** under **Study funds** in Treasury. The answer belongs in the research report and the transaction reference in the finance report. Neither should include the conversation.
 
-For a second perspective, open **Compare studies** in Studio and select the two example payment previews. Look at how answers about memo privacy differ when the preview explains who can read a note. These examples use invented responses to illustrate the analysis.
+**Try recovery.** Use **Save file** on each pass before claiming, then on the receipt after claiming. In fresh tabs import the matching JSON at [conversation](http://127.0.0.1:4321/#pass), [ticket](http://127.0.0.1:4322/#claim) or [receipt](http://127.0.0.1:4322/#receipt). A spent ticket stays spent. The receipt still opens.
+
+**Compare releases.** From the study archive choose **Compare studies** and select both example payment previews. Compare the answers about memo privacy. These examples use synthetic responses.
 
 Run the automated suite from another terminal.
 
@@ -91,13 +92,13 @@ Run the automated suite from another terminal.
 npm test
 ```
 
-Expect zero failures. Tests cover a published signature vector, tampering, competing claims, restart recovery, role boundaries and wallet faults without broadcasting. The [browser regression](qa/README.md) also checks traffic and exports across isolated browser contexts.
+Expect zero failures. Tests cover a published signature vector, tampering, competing claims, restart recovery, role boundaries and wallet faults without broadcasting. The [browser tests](qa/README.md) check traffic and exports. They also drop invitation registration replies, restore passes in fresh contexts and verify that a wrong memo phrase leaves the payment confirmed.
 
 ## 7. Project Limitations
 
 - This is a supervised prototype. Anyone with local access to the sandbox can act as either operator. Testnet uses separate credentials. Both services share a process and host, with readable SQLite data. Trust the operator and client code.
 - The study, small groups, timing, assigned invitations or identifying text can expose a connection. A single invitation limits submissions per link. It cannot establish one person per response.
-- The submission tab temporarily holds both passes. Anyone holding a saved link can use it. Save each privately before closing the tab. There is no account recovery.
+- The submission tab temporarily holds both passes. Anyone holding a saved link can use it. Save each privately before closing the tab. There is no account recovery. Save or print invitation links before reloading Studio. If registration is uncertain, use **Retry registration** in that tab to reuse the same batch.
 - Study budgets are limits, with no escrow. The test client spends one funding note at a time and can require manual review after an interruption. No independent security audit or real-world user study has been completed.
 
 ## 8. Demo
