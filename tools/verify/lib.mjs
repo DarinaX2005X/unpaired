@@ -26,6 +26,19 @@ export function redact(text) {
   return out
 }
 
+// Pattern-based masking for text from another process, whose secret values this
+// process never saw. It errs on the side of hiding: query and fragment values,
+// bearer tokens, shielded addresses and any long token-like run that contains a
+// digit (base64url secrets, hex digests, random temp folder names) are masked.
+export function redactPatterns(text) {
+  return redact(text)
+    .replace(/([?#&][^\s=&#?]{1,40}=)[^\s&#]+/g, '$1[redacted]')
+    .replace(/#[A-Za-z0-9_~.%-]{16,}/g, '#[redacted]')
+    .replace(/\b(bearer\s+|(?:token|secret|key|pass(?:word)?)\s*[:=]\s*)['"]?[^\s'",;]{8,}/gi, '$1[redacted]')
+    .replace(/\b(?:utest|uregtest|ztestsapling|zregtestsapling|zs|tm|u)1[0-9a-z]{20,}\b/g, '[redacted address]')
+    .replace(/[A-Za-z0-9_-]{20,}/g, run => /\d/.test(run) || run.length >= 40 ? '[redacted]' : run)
+}
+
 export class Check extends Error {}
 export function expect(condition, reason) {
   if (!condition) throw new Check(reason)
