@@ -3,137 +3,15 @@
 // talks to it only over HTTP like the browser does, and prints step names
 // with pass or fail. It never prints invitation links, answers, tokens,
 // wallet destinations or which payment belongs to which participant.
-import { spawn } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
-import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { blind, finish } from '../../shared/tickets.mjs'
 import { invitationHash } from '../../shared/invitations.mjs'
+import { b64sha, client, expect, hexsha, keep, launch, marker, ok, redact, rejected, removeDir, runner, secret, stop } from './lib.mjs'
 
-const root = fileURLToPath(new URL('../../', import.meta.url))
-const reserved = new Set([4321, 4322])
-const secret = () => randomBytes(32).toString('base64url')
-const marker = () => 'zq' + randomBytes(9).toString('hex')
-const b64sha = s => createHash('sha256').update(s).digest('base64url')
-const hexsha = s => createHash('sha256').update(s).digest('hex')
 const clone = value => structuredClone(value)
-
-// Every sensitive value is registered here so that no output line can echo it.
-const sensitive = new Set()
-const keep = (...values) => { for (const v of values) if (typeof v === 'string' && v.length >= 8) sensitive.add(v); return values[0] }
-function redact(text) {
-  let out = String(text)
-  for (const value of sensitive) out = out.split(value).join('[redacted]')
-  return out
-}
-
-class Check extends Error {}
-function expect(condition, reason) {
-  if (!condition) throw new Check(reason)
-}
-
-// ---------- server lifecycle ----------
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const probe = createServer()
-    probe.unref()
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => {
-      const {port} = probe.address()
-      probe.close(() => resolve(port))
-    })
-  })
-}
-
-async function portPair() {
-  const ports = new Set()
-  while (ports.size < 2) {
-    const port = await freePort()
-    if (!reserved.has(port) && port >= 1024) ports.add(port)
-  }
-  return [...ports]
-}
-
-function cleanEnv(dir, researchPort, treasuryPort) {
-  const env = {}
-  for (const [key, value] of Object.entries(process.env)) if (!key.startsWith('UNPAIRED_')) env[key] = value
-  return {
-    ...env, UNPAIRED_MODE: 'sandbox', UNPAIRED_DATA_DIR: dir,
-    UNPAIRED_RESEARCH_PORT: String(researchPort), UNPAIRED_TREASURY_PORT: String(treasuryPort),
-  }
-}
-
-async function launch(dir) {
-  const [researchPort, treasuryPort] = await portPair()
-  const child = spawn(process.execPath, [join(root, 'server', 'start.mjs')], {
-    cwd: root, env: cleanEnv(dir, researchPort, treasuryPort), windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  let output = ''
-  child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk })
-  child.stderr.setEncoding('utf8').on('data', chunk => { output += chunk })
-  const ready = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Check('server did not become ready within 90 s')), 90000)
-    const poll = setInterval(() => {
-      if (/Private Treasury\s+http/.test(output)) { clearTimeout(timer); clearInterval(poll); resolve() }
-    }, 50)
-    child.once('exit', code => {
-      clearTimeout(timer); clearInterval(poll)
-      reject(new Check('server exited during startup (code ' + code + ')'))
-    })
-  })
-  ready.catch(() => {})
-  return {child, ready, researchUrl: 'http://127.0.0.1:' + researchPort, treasuryUrl: 'http://127.0.0.1:' + treasuryPort, ports: [researchPort, treasuryPort]}
-}
-
-async function stop(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return
-  const exited = once(child, 'exit')
-  child.kill()
-  let timer
-  const timeout = new Promise(resolve => { timer = setTimeout(resolve, 5000, 'timeout') })
-  const outcome = await Promise.race([exited, timeout])
-  clearTimeout(timer)
-  if (outcome === 'timeout') { child.kill('SIGKILL'); await exited }
-}
-
-async function removeDir(dir) {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    try { rmSync(dir, {recursive: true, force: true}); return true } catch { await new Promise(r => setTimeout(r, 150)) }
-  }
-  return false
-}
-
-// ---------- browser-like HTTP client ----------
-
-function client(origin) {
-  return async (verb, body = {}) => {
-    const response = await fetch(origin + '/api/' + verb, {
-      method: 'POST', redirect: 'error',
-      headers: {origin, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', connection: 'close'},
-      body: JSON.stringify(body),
-    })
-    const data = await response.json()
-    return {status: response.status, code: data?.code, data}
-  }
-}
-
-async function ok(call, verb, body) {
-  const result = await call(verb, body)
-  expect(result.status === 200, verb + ' returned ' + result.status + ' ' + (result.code ?? ''))
-  return result.data
-}
-
-async function rejected(call, verb, body, status, code) {
-  const result = await call(verb, body)
-  expect(result.status === status && result.code === code,
-    verb + ' expected ' + status + ' ' + code + ', got ' + result.status + ' ' + (result.code ?? ''))
-}
 
 // ---------- export auditors ----------
 // Each returns a list of reasons (names only, never values). Empty means clean.
@@ -209,21 +87,7 @@ function auditTreasury(finance, expected) {
 
 // ---------- the experiment ----------
 
-const results = []
-async function step(name, fn) {
-  const started = performance.now()
-  try {
-    const note = await fn()
-    const ms = Math.round(performance.now() - started)
-    results.push(true)
-    console.log('PASS  ' + name + (note ? '  (' + note + ')' : '') + '  ' + ms + ' ms')
-  } catch (error) {
-    results.push(false)
-    const reason = error instanceof Check ? error.message : 'unexpected error: ' + (error?.message ?? error)
-    console.log('FAIL  ' + name + '  ' + redact(reason))
-    throw Object.assign(new Error('stop'), {stop: true})
-  }
-}
+const {results, step} = runner()
 
 async function experiment(state) {
   const questions = [
