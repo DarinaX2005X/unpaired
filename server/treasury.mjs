@@ -232,7 +232,9 @@ export function createTreasury(db, wallet) {
       const result = sending ? await wallet.send(args, beforeBroadcast) : await wallet.lookup({...args, txid: reference})
       const next = sending ? 'submitted' : result.state
       const candidate = result.txid ?? reference
-      if (next === 'failed') {
+      // A recorded transaction ID means a broadcast was acknowledged. A later "failed"
+      // reply contradicts it, so it stays in review instead of reopening the payment.
+      if (next === 'failed' && !reference) {
         state = 'failed'
         reference = null
       } else if (txid.safeParse(candidate).success && (!reference || reference === candidate)) {
