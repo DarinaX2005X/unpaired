@@ -3,15 +3,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomBytes, randomInt } from 'node:crypto'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { Writable } from 'node:stream'
+import { start } from '../server/app.mjs'
+import { createResearch } from '../server/research.mjs'
 import { createTreasury } from '../server/treasury.mjs'
 import { createWallet } from '../server/wallet.mjs'
+import { invitationHash } from '../shared/invitations.mjs'
 import { blind, finish, generateKeys, sign } from '../shared/tickets.mjs'
 
 const keys = await generateKeys()
@@ -478,4 +481,127 @@ test('a stalled or unavailable signer holds the queue safely and pays each claim
   assert.equal(h.sent().length, 3)
   assert.equal(new Set(h.sent().map(s => s.txid)).size, 3)
   assert.deepEqual((await states()).map(p => p[1]), ['confirmed', 'confirmed', 'confirmed'])
+})
+
+// Lost or restored Treasury ledger. The spent-ticket set lives only in treasury.sqlite.
+const closes = Date.now() + 3600000
+const studySetup = {title: 'Synthetic ledger', intro: 'Synthetic.', task: 'Synthetic task.', capacity: 2, reward: 10000,
+  closes, claimOpens: 0, claimExpires: closes + 3600000, memoTest: false,
+  questions: [{id: 'score', type: 'rating', prompt: 'How easy?', required: true}]}
+
+test('a restored or deleted Treasury ledger refuses to start instead of reopening paid tickets', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'unpaired-ledger-'))
+  const env = {UNPAIRED_DATA_DIR: dir, UNPAIRED_RESEARCH_PORT: randomInt(15000, 25000),
+    UNPAIRED_TREASURY_PORT: randomInt(25000, 35000)}
+  let app
+  t.after(async () => {
+    await app?.close()
+    rmSync(dir, {recursive: true, force: true})
+  })
+  const file = name => join(dir, 'sandbox', name + '.sqlite')
+  const call = origin => async (verb, body = {}, expected = 200) => {
+    const response = await fetch(origin + '/api/' + verb, {method: 'POST',
+      headers: {origin, connection: 'close', 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+    const data = await response.json()
+    assert.equal(response.status, expected, verb + ' returned ' + (data.code ?? response.status))
+    return data
+  }
+  app = await start(env)
+  const r = call(app.researchUrl)
+  const p = call(app.treasuryUrl)
+  const study = await r('publish', {setup: studySetup, requestId: token()})
+  const invites = [token(), token()]
+  await r('invite', {id: study.id, hashes: await Promise.all(invites.map(invitationHash))})
+  const passes = []
+  for (const invite of invites) {
+    const session = await r('enter', {token: invite})
+    const key = await crypto.subtle.importKey('jwk', session.publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])
+    const {request, state} = await blind(key, study.id)
+    const {reply} = await r('submit', {token: invite, request, returnKey: token(), answers: {score: '3'}})
+    passes.push({policy: study.id, ticket: await finish(key, state, reply)})
+  }
+  await app.close()
+  app = null
+  // A backup taken after enrollment and before any reward was paid.
+  copyFileSync(file('treasury'), join(dir, 'backup.sqlite'))
+  app = await start(env)
+  const address = (await p('demoWallet')).address
+  const claim = {pass: passes[0], address, receiptKey: token()}
+  const {id} = await p('redeem', claim)
+  await p('approve', {id})
+  assert.equal((await p('reconcile', {id})).state, 'confirmed')
+  await app.close()
+  app = null
+  copyFileSync(file('treasury'), join(dir, 'latest.sqlite'))
+  // A service that starts anyway is closed at once, so a regression fails instead of hanging.
+  async function refused() {
+    const outcome = await start(env).then(service => service, error => error)
+    if (!(outcome instanceof Error)) {
+      await outcome.close()
+      assert.fail('Treasury started with a ledger that lacks paid rewards.')
+    }
+    assert.match(outcome.message, /missing payments the wallet already recorded/)
+  }
+
+  // Restoring the older backup would forget that the first ticket was paid.
+  copyFileSync(join(dir, 'backup.sqlite'), file('treasury'))
+  await refused()
+  // A deleted ledger is refused the same way, and stays refused on the next plain restart.
+  rmSync(file('treasury'))
+  await refused()
+  await refused()
+
+  // The latest ledger resumes exactly where it stopped.
+  copyFileSync(join(dir, 'latest.sqlite'), file('treasury'))
+  app = await start(env)
+  assert.equal((await p('redeem', {...claim, receiptKey: token()}, 409)).code, 'USED')
+  assert.equal((await p('receipt', {receiptKey: claim.receiptKey})).state, 'confirmed')
+  const second = await p('redeem', {pass: passes[1], address, receiptKey: token()})
+  await p('approve', {id: second.id})
+  assert.equal((await p('reconcile', {id: second.id})).state, 'confirmed')
+  await app.close()
+  app = null
+  const wallet = new DatabaseSync(file('wallet'))
+  try {
+    assert.equal(wallet.prepare('SELECT count(*) AS n FROM simulated WHERE address=?').get(address).n, 2)
+  } finally {
+    wallet.close()
+  }
+})
+
+test('no path re-registers an existing study with a fresh Treasury, so its tickets cannot claim there', async t => {
+  const researchDb = memory(t)
+  const first = createTreasury(memory(t), {mode: 'sandbox', balance: async () => 0, validate: async () => true,
+    send: async () => ({txid: 'tx'}), lookup: async () => ({state: 'review'})})
+  const bridge = api => ({publish: api._publish, close: api._close, stats: api._stats})
+  const research = createResearch(researchDb, bridge(first))
+  const requestId = token()
+  const study = await research.publish({setup: studySetup, requestId})
+  const invite = token()
+  await research.invite({id: study.id, hashes: [await invitationHash(invite)]})
+  const session = await research.enter({token: invite})
+  const key = await crypto.subtle.importKey('jwk', session.publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])
+  const {request, state} = await blind(key, study.id)
+  const {reply} = await research.submit({token: invite, request, returnKey: token(), answers: {score: '3'}})
+  const pass = {policy: study.id, ticket: await finish(key, state, reply)}
+  assert.equal((await first.inspect({pass})).reward, studySetup.reward)
+
+  // Research restarts against an empty Treasury. Nothing is published at startup.
+  const fresh = createTreasury(memory(t), {mode: 'sandbox', balance: async () => 0, validate: async () => true,
+    send: async () => assert.fail(), lookup: async () => assert.fail()})
+  const restarted = createResearch(researchDb, bridge(fresh))
+  assert.equal((await fresh.treasury({})).funds.length, 0)
+  // Replaying the original publish returns the stored study without registering it again.
+  assert.equal((await restarted.publish({setup: studySetup, requestId})).id, study.id)
+  assert.equal((await fresh.treasury({})).funds.length, 0)
+  await assert.rejects(fresh.inspect({pass}), {code: 'NOT_FOUND'})
+  await assert.rejects(fresh.redeem({pass, address: 'shielded-a', receiptKey: token()}), {code: 'NOT_FOUND'})
+  // A new publish is a new study with a new ID and key, which the old ticket cannot satisfy.
+  const other = await restarted.publish({setup: studySetup})
+  assert.notEqual(other.id, study.id)
+  await assert.rejects(fresh.inspect({pass: {...pass, policy: other.id}}), {code: 'INVALID_TICKET'})
+  await assert.rejects(fresh.inspect({pass}), {code: 'NOT_FOUND'})
+  // Closing the old study cannot register it either.
+  await assert.rejects(restarted.close({id: study.id}), {code: 'NOT_FOUND'})
+  assert.deepEqual((await fresh.treasury({})).funds.map(f => f.id), [other.id])
 })

@@ -61,6 +61,8 @@ function sandbox(db, secret) {
   const matches = (row,p) => row && row.amount === p.amount && row.address === p.address && row.memo === p.memo
   return {
     mode: 'sandbox',
+    // Every payment ID this wallet ever accepted, so Treasury can detect a stale ledger.
+    journal: () => db.prepare('SELECT id FROM simulated').all().map(row => row.id),
     async balance() { return balance() },
     async validate(address) { return valid(address) },
     demoWallet(body) {
@@ -191,6 +193,8 @@ function testnet(db, secret, env) {
   }
   return {
     mode:'testnet', validate:publicValidate, inbox:forbidden, demoWallet:forbidden,
+    // Every reservation that may have reached the signer. Released reservations are deleted.
+    journal: () => db.prepare('SELECT id FROM spends').all().map(row => row.id),
     // Proof is meaningful only while Treasury still holds the matching preflight
     // marker. Never infer non-broadcast from a missing wallet row alone.
     preflightTag(id, op) {

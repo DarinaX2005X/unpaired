@@ -81,6 +81,13 @@ export function createTreasury(db, wallet) {
   update('INSERT OR IGNORE INTO treasury_config VALUES (1,?,?)', mode, randomBytes(32))
   const config = get('SELECT * FROM treasury_config')
   if (config.mode !== mode) throw Error('Use a separate treasury database for this wallet mode.')
+  // The spent-ticket ledger lives only here. A deleted or restored older copy would let paid
+  // tickets claim again, so refuse to start while the wallet knows payments this ledger lacks.
+  if (wallet.journal) {
+    const known = db.prepare('SELECT 1 FROM payments WHERE id=?')
+    if (wallet.journal().some(key => !known.get(key)))
+      throw Error('The Treasury database is missing payments the wallet already recorded. Restore the latest Treasury database before starting.')
+  }
   // The supervised service opens its own database once, before accepting requests.
   // Only a matching testnet wallet with no reservation AND a surviving preflight
   // marker can establish that handoff to the native signer never occurred.
