@@ -62,8 +62,13 @@ def save_passes(browser, research, invite):
     files = {}
     for title, key in [("Conversation pass", "pass"), ("Reward ticket", "claim")]:
         slip = tester.locator("section").filter(has=tester.get_by_role("heading", name=title))
-        files[key] = download(slip, "Save file")
+        with tester.expect_download() as saved:
+            button(slip, "Save file").click()
+        files[key] = json.loads(saved.value.path().read_bytes())
         assert set(files[key]) == {key}
+    disclosure = tester.get_by_text("Link safety & recovery", exact=True)
+    if disclosure.count():
+        disclosure.click()
     button(tester, "Clear this tab’s recovery copy").click()
     button(tester, "Forget both links").click()
     expect(tester.get_by_role("heading", name="Open your conversation pass")).to_be_visible()
