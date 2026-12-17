@@ -147,8 +147,6 @@ function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
           <svg aria-hidden width="100%" height="14">
             <rect width="100%" height="14" fill="#edebe3"/>
             <rect width={100 * f[key] / f.capacity + '%'} height="14" fill={key==='confirmed' ? '#64904a' : key==='claimed' ? '#edc22e' : '#828fce'}/>
-            {f.capacity <= 30 && Array.from({length:f.capacity-1},(_,i)=>
-              <rect key={i} x={100*(i+1)/f.capacity+'%'} width="2" height="14" fill="var(--white)"/>)}
           </svg>
           <b>{f[key]} <span>/ {f.capacity}</span></b>
         </dd>
@@ -266,7 +264,7 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
       <section className="tr-queue">
         <div className="between tr-heading">
           <h2>Payments</h2>
-          <div className="tr-switch">
+          <div className="tr-switch ui-toggle">
             <button aria-pressed={!paid} onClick={()=>setPaid(false)}>Open <span>{pending.length}</span></button>
             <button aria-pressed={paid} onClick={()=>setPaid(true)}>Confirmed <span>{payments.length-pending.length}</span></button>
           </div>

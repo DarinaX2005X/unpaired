@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, ListChecks, PenLine, Ticket, Wallet, Presentation, File, List, AlignLeft, ChartNoAxesColumn, Info, Trash2, X} from 'lucide-react'
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, Wallet, Presentation, File, Info, Trash2, X} from 'lucide-react'
 import type {Env, Question, Study, Setup} from '../shared/types'
 import {api, Button, Intro, Modal, money, Notice, when} from './ui'
 import './builder.css'
@@ -106,11 +106,10 @@ function Summary({draft:d,env,step}:{draft:Draft;env:Env;step:number}){
       {plate}
     </div>
     <div className="ub-sheet">
-      <h2>{s.title||'Your study title'}</h2>
+      <h2>{s.title||'Untitled study'}</h2>
       {step===0 && <>
-        <p>{s.intro||'Your introduction will appear here.'}</p>
-        <h3>Your task</h3>
-        <p>{s.task||'What would you like people to try?'}</p>
+        {s.intro&&<p>{s.intro}</p>}
+        {s.task&&<><h3>Your task</h3><p>{s.task}</p></>}
         <div className="ub-facts"><span>{s.questions.length} {s.questions.length===1?'question':'questions'}</span><span>{s.questions.filter(q=>q.required).length} required</span></div>
       </>}
       {step===2 && <>
@@ -120,11 +119,11 @@ function Summary({draft:d,env,step}:{draft:Draft;env:Env;step:number}){
         <p>You earn the reward when you submit, whatever your answers.</p>
         {d.memoTest && <p>After payment you can try finding a phrase in your wallet. This is optional.</p>}
       </>}
-      {step===1 && d.questions.map((q,i)=><div className="ub-preview-q" key={q.id} id={'ub-preview-'+q.id}>
-        <strong>{i+1}. {q.prompt||'Your question'}</strong>{!q.required&&<em> (optional)</em>}
+      {step===1 && d.questions.map(q=><div className="ub-preview-q" key={q.id} id={'ub-preview-'+q.id}>
+        <strong>{q.prompt||'Your question'}</strong>{!q.required&&<small> (optional)</small>}
         {q.type==='text'?<div className="ub-answer">Your answer</div>:q.type==='rating'?
           <div className="ub-scale">{[1,2,3,4,5].map(n=><span key={n}>{n}</span>)}</div>:
-          q.options?.map((opt,j)=><div className="ub-option" key={j}><span>{String.fromCharCode(65+j)}</span>{opt||'Choice '+(j+1)}</div>)}
+          q.options?.map((opt,j)=><div className="ub-option" key={j}>{opt||'Choice '+(j+1)}</div>)}
       </div>)}
     </div>
   </div>
@@ -256,8 +255,8 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
         if(step===2 && e.key==='Enter' && e.target instanceof HTMLInputElement && e.target.type==='text') e.preventDefault()
       }}>
         <fieldset disabled={busy} className="ub-editor">
-          <nav aria-label="Study setup" className="ub-progress">
-            {steps.map((name,i)=><button type="button" key={name} id={'ub-step-'+i} aria-current={step===i?'step':undefined} onClick={()=>go(i)}>{i===0?<PenLine/>:i===1?<ListChecks/>:<Ticket/>}{name}</button>)}
+          <nav aria-label="Study setup" className="ub-progress ui-tabs">
+            {steps.map((name,i)=><button type="button" key={name} id={'ub-step-'+i} aria-current={step===i?'step':undefined} onClick={()=>go(i)}>{name}</button>)}
           </nav>
           {step===0 && <div className="ub-fields">
             <div className="ub-templates">Templates {templates.map((label,i)=><button type="button" key={label} onClick={()=>useTemplate(i)}>{i===0?<Wallet/>:i===1?<Presentation/>:<File/>}{label}</button>)}</div>
@@ -270,8 +269,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
             {d.questions.map((q,i)=><section key={q.id} className="ub-question" aria-label={'Question '+(i+1)} onFocus={()=>follow(q.id)}>
               <div className="between">
                 <div className="ub-kind">
-                  <span className="ub-number">{String(i+1).padStart(2,'0')}</span>
-                  {q.type==='choice'?<List/>:q.type==='text'?<AlignLeft/>:<ChartNoAxesColumn/>}
+                  <span className="ub-number">Question {i+1}</span>
                   <select aria-label={`Question ${i+1} format`} value={q.type} onChange={e=>modify(i,{type:e.target.value as Question['type'],options:e.target.value==='choice'?q.options||['','']:q.options})}>
                     <option value="text">Free text</option><option value="rating">Rating (1–5)</option><option value="choice">Single choice</option>
                   </select>
@@ -286,7 +284,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
               <textarea id={'ub-'+q.id} className="ub-prompt" rows={1} maxLength={300} aria-label={`Question ${i+1} prompt`} placeholder="What would you like to ask?" value={q.prompt} onChange={e=>modify(i,{prompt:e.target.value})}/>
               {q.type==='choice'&&q.options&&<>
                 {q.options.map((v,j,a)=><div className="ub-choice" key={j}>
-                  <span>{String.fromCharCode(65+j)}</span><input value={v} id={'ub-'+q.id+'-'+j} maxLength={150} aria-label={`Question ${i+1}, choice ${j+1}`} placeholder={'Choice '+(j+1)} onChange={e=>modify(i,{options:a.map((old,k)=>j===k?e.target.value:old)})}/>
+                  <input value={v} id={'ub-'+q.id+'-'+j} maxLength={150} aria-label={`Question ${i+1}, choice ${j+1}`} placeholder={'Choice '+(j+1)} onChange={e=>modify(i,{options:a.map((old,k)=>j===k?e.target.value:old)})}/>
                   <Button tone="ghost" disabled={a.length<=2} aria-label={'Remove choice '+(j+1)} onClick={()=>modify(i,{options:a.filter((_,k)=>k!==j)})}><X/></Button>
                 </div>)}
                 {q.options.length<10&&<div><Button className="ub-more" tone="ghost" onClick={()=>{modify(i,{options:[...q.options!,'']});focus(q.id+'-'+q.options!.length)}}><Plus/>Add choice</Button></div>}
@@ -320,7 +318,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
               <label className="row"><input role="switch" type="checkbox" checked={d.memoTest} onChange={e=>edit({memoTest:e.target.checked})}/>Offer an optional wallet memo test</label>
               <p className="muted">Participants can report a phrase from the memo after payment.</p>
             </div>
-            <p>Publishing locks this setup. Next, create invitations.</p>
+            <p>You can’t change the questions or reward after publishing.</p>
           </div>}
           {error&&<div className="ub-error"><Notice kind="error">{error}</Notice></div>}
           <div className="between ub-foot">

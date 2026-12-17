@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="224" height="104" viewBox="0 0 224 104">
+  <defs>
+    <path id="wave" d="M-224 0c28-28 28-28 56 0s28 28 56 0 28-28 56 0 28 28 56 0 28-28 56 0 28 28 56 0 28-28 56 0 28 28 56 0 28-28 56 0 28 28 56 0 28-28 56 0 28 28 56 0"/>
+    <g id="warp">
+      <use href="#wave"/>
+      <use href="#wave" x="7" y="3.25"/>
+      <use href="#wave" x="14" y="6.5"/>
+      <use href="#wave" x="21" y="9.75"/>
+    </g>
+    <g id="pattern">
+      <use href="#warp"/>
+      <use href="#warp" x="28" y="13"/>
+      <use href="#warp" x="56" y="26"/>
+      <use href="#warp" x="84" y="39"/>
+    </g>
+    <g id="plate" fill="none" stroke-width=".65">
+      <use href="#pattern" y="-52"/>
+      <use href="#pattern"/>
+      <use href="#pattern" y="52"/>
+      <use href="#pattern" y="104"/>
+    </g>
+  </defs>
+  <use href="#plate" stroke="#332149" opacity=".15"/>
+  <use href="#plate" stroke="#fff" opacity=".55" transform="translate(224,0) scale(-1,1)"/>
+</svg>

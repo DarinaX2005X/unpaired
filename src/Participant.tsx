@@ -118,7 +118,7 @@ function Import({route}:{route:string}){
     } catch {setError('Use a '+name[route]+' from this site.')}
   }
   return <div className="up-narrow stack up-sheet up-box"><h1>Open your {name[route]}</h1>
-    <label className="field">Private link<textarea autoComplete="off" spellCheck={false} value={value} onChange={e=>setValue(e.target.value)}/></label>
+    <label className="field">Private link<textarea className="ui-write" autoComplete="off" spellCheck={false} value={value} onChange={e=>setValue(e.target.value)}/></label>
     {error && <Notice kind="error">{error}</Notice>}
     <Button disabled={!value.trim()} onClick={()=>open(value)}>Open <ArrowRight/></Button>
     <label className="field">Or choose a saved JSON file<input type="file" accept=".json" onChange={async e=>{
@@ -230,7 +230,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
   return <div className="up-layout up-form">
     <aside className="stack">
       <h1>{s.title}</h1>
-      <div className="up-task"><h2>Your task</h2><p className="up-prose">{s.task}</p>
+      <div className="up-task"><p className="up-prose">{s.task}</p>
         <div className="up-task-pay"><TicketIcon size={21}/> {money(s.reward)} {sandbox?'simulated':'on testnet'} on submission</div>
       </div>
     </aside>
@@ -249,12 +249,12 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
       })
     }}>
       {draft&&<Notice kind="error">Your response wasn’t accepted. {draft.code==='TOO_LARGE'?'Shorten your answers':'Check your answers'} and submit again.</Notice>}
-      {s.questions.map((q,i)=>{
+      {s.questions.map(q=>{
         const change=(value:string)=>{set({...answers,[q.id]:value}); if(invalid===q.id)flag('')}
         const rating=q.type==='rating'
         return <fieldset key={q.id} tabIndex={-1} id={'up-field-'+q.id} disabled={action.busy}>
-          <legend><span>{i+1}.</span> {q.prompt} {!q.required && <small>(optional)</small>}</legend>
-          {q.type==='text'?<textarea aria-label={q.prompt} rows={3} maxLength={3000} value={answers[q.id]??''} onChange={e=>change(e.target.value)}/>:<>
+          <legend>{q.prompt} {!q.required && <small>(optional)</small>}</legend>
+          {q.type==='text'?<textarea className="ui-write" aria-label={q.prompt} rows={3} maxLength={3000} value={answers[q.id]??''} onChange={e=>change(e.target.value)}/>:<>
             <div className={rating?'up-rating':'up-options'}>
               {(rating?['1','2','3','4','5']:q.options)?.map(v=><label key={v}>
                 <input type="radio" name={q.id} value={v} checked={answers[q.id]===v} onChange={()=>change(v)}/><span>{v}</span>
@@ -288,8 +288,8 @@ function Conversation({returnKey,env}:{returnKey:string;env:Env}){
       <div className="between"><h1>Private replies</h1><button className="link" onClick={query.refresh}>Refresh</button></div>
       {query.alert}
       {!chat.messages.length && <p>No messages yet. Leave a note or return later with your pass.</p>}
-      <div className="up-chat" aria-live="polite">{chat.messages.map((m,i)=><div className={'up-'+m.from} key={i}><b>{m.from==='participant'?'You':'Researcher'}</b><p className="up-prose">{m.text}</p></div>)}</div>
-      <label className="field">Message<textarea rows={3} disabled={action.busy} placeholder="Leave out identifying details" maxLength={2000} value={text} onChange={e=>set(e.target.value)}/></label>
+      <div className="ui-thread" aria-live="polite">{chat.messages.map((m,i)=><div className={'ui-message'+(m.from==='participant'?' ui-sent':'')} key={i}><b>{m.from==='participant'?'You':'Researcher'}</b><p className="up-prose">{m.text}</p></div>)}</div>
+      <label className="field">Message<textarea className="ui-write" rows={3} disabled={action.busy} placeholder="Leave out identifying details" maxLength={2000} value={text} onChange={e=>set(e.target.value)}/></label>
       {action.alert}
       <Button busy={action.busy} disabled={!text.trim()} onClick={()=>action.act(async()=>{
         query.update(await api<Chat>('respond',{returnKey,text:text.trim()}))
@@ -343,7 +343,7 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
         {review?<div className="up-address">{address.trim()}</div>:<>
           {sandbox&&<Button tone="soft" busy={action.busy} onClick={()=>action.act(async()=>set((await api<{address:string}>('demoWallet')).address))}><Wallet/>Use a simulated wallet</Button>}
           {!sandbox&&<AddressRules/>}
-          <label className="field">{sandbox?'Sandbox destination':'Shielded testnet address'}<textarea autoComplete="off" spellCheck={false} rows={3} maxLength={2048} value={address} onChange={e=>set(e.target.value)}/></label>
+          <label className="field">{sandbox?'Sandbox destination':'Shielded testnet address'}<textarea className="ui-write" autoComplete="off" spellCheck={false} rows={3} maxLength={2048} value={address} onChange={e=>set(e.target.value)}/></label>
           {!sandbox&&<p>Never enter a seed phrase or private key.</p>}
         </>}
         {action.alert}
@@ -420,8 +420,8 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
       </section>
       {done&&p.memoTest&&(p.acknowledged?<Notice kind="success">Phrase confirmed. Thank you for testing the memo.</Notice>:<section className="up-sheet up-box up-phrase">
         <h2>Did you find the memo?</h2>
-        <p>You’ve already been paid. If you’d like to help test memos, find the phrase in this payment and enter it below.</p>
-        {sandbox && (inbox?<div className="up-task"><b>Simulated wallet inbox</b><p className="up-prose">{inbox}</p></div>:<Button busy={action.busy} tone="soft" onClick={()=>action.act(async()=>{
+        <p>You’ve been paid. You can optionally enter the phrase from your payment memo.</p>
+        {sandbox && (inbox?<div className="up-inbox"><b>Simulated wallet inbox</b><p className="up-prose">{inbox}</p></div>:<Button busy={action.busy} tone="soft" onClick={()=>action.act(async()=>{
           const {memo}=await api<{memo:string|null}>('demoWallet',{receiptKey})
           if(!memo)throw new AppError('The simulated memo isn’t available yet. Try again shortly.','WAIT')
           show(memo)

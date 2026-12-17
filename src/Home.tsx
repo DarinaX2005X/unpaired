@@ -57,7 +57,7 @@ function Print({reward=false}:{reward?:boolean}){
           <path d="M-1 47C-1 16 27-2 60-2C95-2 121 18 121 47C121 78 90 98 48 94L13 111L22 84Q-1 69-1 47Z"/>
           {[33,60,87].map(x=><circle key={x} cx={x} cy="47" r="8.8" fill={paper} stroke="none"/>)}
         </g>}
-      <text x="18" y="255" fontSize={reward?26:22} fontWeight="750" letterSpacing="-1.1">{reward?'Reward ticket':'Conversation pass'}</text>
+      <text x="18" y="255" fontSize={reward?25:21} fontWeight="710" letterSpacing="-.8">{reward?'Reward ticket':'Conversation pass'}</text>
       <g transform="translate(18 296)">
         {range(50).map(i=><rect key={i} x={i*3.12} width={[1,2.3,.8,1,1.8,.75,2,2.5,1.4,1.8,.7][(i*i+3*i+Math.floor(i/3))%11]} height="36"/>)}
       </g>
@@ -70,23 +70,35 @@ function Print({reward=false}:{reward?:boolean}){
   </svg>
 }
 
-// A rose engine traces the same lobed plate at successive angles and radii.
-const plate = range(540).map(i=>{
-  const t=i*Math.PI/270
-  const r=234+34*Math.cos(18*t)+15*Math.cos(6*t)
-  return (i?'L':'M')+(r*Math.cos(t)).toFixed(1)+' '+(r*Math.sin(t)).toFixed(1)
-}).join('')+'Z'
-const engraving = <svg aria-hidden="true" className="up-engine" viewBox="-540 -260 1080 520" preserveAspectRatio="none">
-  <defs>
-    <path id="up-plate" d={plate}/>
-    <linearGradient id="up-etch">
-      <stop stopColor="#5664b5"/><stop offset=".5" stopColor="#817995"/><stop offset="1" stopColor="#c19325"/>
-    </linearGradient>
-  </defs>
-  <g transform="scale(1.79 .94)" fill="none" stroke="url(#up-etch)" strokeWidth=".62">
-    {range(60).map(i=><use href="#up-plate" key={i} transform={'rotate('+(i*.68)+') scale('+(.61+i*.007)+')'}/>)}
-  </g>
-</svg>
+// Print two counter-running sets of fine lines on the entire sheet. Offset each
+// impression across the cylinder so the loops tighten and then open back up.
+function Plate(){
+  const impression=(row:number,reverse:boolean)=>{
+    const points=range(181).map(i=>{
+      const x=i*8
+      const t=reverse?1440-x:x
+      const y=row*3.6
+      const arc=57*Math.sin(t/162+y/156)+23*Math.cos(t/82-y/113)
+      const turn=16*Math.sin(t/37+y/23)+9*Math.cos(t/57-y/27)
+      return (i?'L':'M')+x+' '+(y+arc+turn).toFixed(1)
+    })
+    return points.join('')
+  }
+  return <svg className="up-plate" viewBox="0 0 1440 540" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="press-ink">
+        <stop stopColor="#434e97"/><stop offset=".38" stopColor="#60669d" stopOpacity=".42"/>
+        <stop offset=".64" stopColor="#b88142" stopOpacity=".48"/><stop offset="1" stopColor="#966014"/>
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="url(#press-ink)" strokeWidth=".8" opacity=".52">
+      {range(216).map(i=><path key={i} d={impression(i-33,false)}/>)}
+    </g>
+    <g fill="none" stroke="white" strokeWidth=".8" opacity=".85">
+      {range(216).map(i=><path key={i} d={impression(i-33,true)}/>)}
+    </g>
+  </svg>
+}
 
 function Paper({reward=false}:{reward?:boolean}){
   const [back,setBack]=useState(false)
@@ -125,7 +137,7 @@ function Stationery({kind}:{kind:'folder'|'letter'|'ledger'}){
           {[14,22,28,21,14,25,32,37].map((h,i)=><rect key={i} x={166+i*10} y={45-h} width="6" height={h} opacity=".72"/>)}
         </g>:kind==='letter'?<g>
           <path d="M15 16H63M15 24H97M15 32H87" stroke="#525887" strokeWidth="2"/>
-          <path d="M110 44Q153 7 144 25T174 22Q176 18 156 43T198 24" stroke="#1b3066" strokeWidth="1.75" fill="none"/>
+          <path d="M116 20h82m-82 6h82m-82 6h82" stroke="#525887" opacity=".4" strokeWidth="1.5"/>
           <path d="M209 9H251V45H209Z" fill="#a6b5fe" stroke="#fffdf4" strokeWidth="4" strokeDasharray="3 3"/>
           <path d="M220 18L227 16L226 28Q226 32 230 32L228 38Q219 36 220 29ZM234 16L241 18L240 29Q239 36 231 38L233 31Z" fill="#282c53"/>
         </g>:<g fill="none" stroke="#71491a">
@@ -194,9 +206,10 @@ export default function Home({env}:{env:Env,parts:string[]}){
   const treasury = env.treasuryUrl+'/#treasury'
   return <div className="up-home">
     <section className="up-intro">
-      {engraving}
-      <div className="up-copy">
-        <h1>Unpaired</h1>
+      <div className="up-press"><Plate/></div>
+      <div className="up-stage">
+        <div className="up-copy">
+          <h1>Unpaired</h1>
         <p>Pay people for feedback without asking for names. Private conversations stay separate from shielded Zcash payments.</p>
         <div className="row">
           <Button onClick={()=>location.hash=studio}>{sample||env.admin?'Open research studio':'Operator sign in'}<ArrowRight/></Button>
@@ -204,22 +217,23 @@ export default function Home({env}:{env:Env,parts:string[]}){
         </div>
       </div>
       <Paper/><Paper reward/>
+      </div>
     </section>
     <section className="up-access" aria-label="Who sees what">
       <a className="up-folder" href={studio}>
         <Stationery kind="folder"/>
         <span>Research studio<ArrowRight/></span>
-        <p>Design a study, send invitations and follow up on answers.</p>
+        <p>Write questions and invite participants.</p>
       </a>
       <a className="up-letter" href={sample?'#try':'#pass'}>
         <Stationery kind="letter"/>
         <span>Participant<ArrowRight/></span>
-        <p>{sample?'Try a study, save your passes and claim a simulated reward.':'Use your conversation pass to read and reply to messages.'}</p>
+        <p>{sample?'Try a study and claim a simulated reward.':'Use your conversation pass to read and reply to messages.'}</p>
       </a>
       <a className="up-ledger" href={treasury} target="_blank" rel="noopener noreferrer">
         <Stationery kind="ledger"/>
         <span>Treasury<ArrowUpRight/></span>
-        <p>Check the budget, approve claims and track payments.</p>
+        <p>Review claims and track payments.</p>
       </a>
     </section>
     <div className="up-notes">
