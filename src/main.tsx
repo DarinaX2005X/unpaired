@@ -105,7 +105,7 @@ function Shell(){
           <a className="ui-sample" href={env.researchUrl+'/#try'} target="_blank" rel="noopener noreferrer">Try a study <ArrowUpRight/></a>):
           env.admin?<button onClick={logout}>Sign out</button>:!login&&<a href="#admin">Sign in</a>}
       </nav>}
-      <div className="ui-mode">{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<b>Zcash Testnet</b>}</div>
+      <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<b>Zcash Testnet</b>}</div>
     </div></header>
     <main className={home||participant?'ui-wide':'ui-page'}>
       {participant?<Participant {...props}/>:home?<Home {...props}/>:demo?<Sample/>:login?
