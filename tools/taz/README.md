@@ -57,6 +57,8 @@ Run `./taz PROFILE COMMAND` with the wallet directory as the working directory. 
 | `sender send` | `txid`, `address`, `zats`, `memo` | New `txid`, `matches` and `status`. Only `submitted` indicates broadcast acknowledgement. |
 | `sender reconcile` | Same as send | Recover the signed payment details locally. Check `matches` before using the payment ID. |
 
+`./taz verify-public --online` (or `--offline` with supplied bytes) is a separate read-only command that needs no profile and may run anywhere, including inside the repository. It checks already public transaction IDs and heights against the public service and never reads or writes files, signs or broadcasts. See the [public record check](../verify/chain.md).
+
 Send saves the signed transaction with exclusive creation before attempting broadcast. A second process cannot broadcast another spend using the same record. Reconcile reads the saved transaction and compares the recovered external output with the requested address, value and memo. An `unknown` result may already have reached the network. An `absent` result indicates a missing local record. Neither result authorizes an automatic retry. Retain the databases and wallet records together. Confirm with lookup and stop for operator review on any disagreement.
 
 ## Limits
