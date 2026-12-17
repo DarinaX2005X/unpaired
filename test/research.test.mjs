@@ -277,3 +277,28 @@ test('enrollment ends exactly at the deadline, and clock changes cannot undo an 
   }
   assert.equal((await r.studies({}))[0].responses,1)
 })
+
+test('reward and capacity accept only whole numbers inside their limits', async t => {
+  const {r,policies} = fixture(t)
+  const bad = [10000.5,-10000,0,NaN,Infinity,-Infinity,'10000',null,true,[10000],{},2 ** 53,2 ** 53 + 2,
+    Number.MAX_SAFE_INTEGER,Number.MAX_VALUE,1e-7,-0.5,'0x2710','1e4']
+  for (const reward of [...bad,9999,100000001]) {
+    await assert.rejects(r.publish({setup:{...setup,reward}}),{code:'BAD_INPUT'},'reward ' + String(reward))
+  }
+  for (const capacity of [...bad,1.5,201]) {
+    await assert.rejects(r.publish({setup:{...setup,capacity}}),{code:'BAD_INPUT'},'capacity ' + String(capacity))
+  }
+  // The same values over JSON: overflowing literals become Infinity, fractions stay fractions.
+  for (const literal of ['1e400','-1e400','10000.5','9007199254740993','1e8.5']) {
+    let body
+    try { body = JSON.parse('{"setup":' + JSON.stringify(setup).replace('"reward":10000','"reward":' + literal) + '}') }
+    catch { continue }
+    await assert.rejects(r.publish(body),{code:'BAD_INPUT'},literal)
+  }
+  assert.equal(policies.size,0)
+  // Both limits themselves are accepted, and a whole number written with a decimal point is the same number.
+  for (const [reward,capacity] of [[10000,1],[100000000,200],[JSON.parse('10000.0'),2]]) {
+    assert.equal((await r.publish({setup:{...setup,reward,capacity}})).reward,reward)
+  }
+  assert.equal(policies.size,3)
+})
