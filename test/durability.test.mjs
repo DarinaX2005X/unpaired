@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createResearch, messageLimit, studyLimit } from '../server/research.mjs'
+import { createTreasury, balanceWait } from '../server/treasury.mjs'
 import { invitationHash } from '../shared/invitations.mjs'
 import { blind } from '../shared/tickets.mjs'
 
@@ -80,4 +81,28 @@ test('a full workspace refuses new studies before generating keys or publishing 
   await assert.rejects(r.publish({setup},true),{code:'STUDY_LIMIT'})
   assert.deepEqual(published,[])
   assert.equal(db.prepare('SELECT count(*) AS n FROM studies').get().n,studyLimit)
+})
+
+test('a stalled wallet balance shares one lookup and leaves the ledger readable', async t => {
+  t.mock.timers.enable({apis:['setTimeout']})
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  let calls = 0
+  let answer
+  const wallet = {
+    mode:'sandbox', validate:async () => true, send:async () => ({txid:'sim'}), lookup:async () => ({state:'review'}),
+    balance:() => { calls++; return new Promise(resolve => { answer = resolve }) }
+  }
+  const api = createTreasury(db,wallet)
+  const views = [api.treasury({}),api.treasury({})]
+  t.mock.timers.tick(balanceWait)
+  for (const view of await Promise.all(views)) assert.deepEqual(view,{balance:null,mode:'sandbox',funds:[],payments:[]})
+  // A dashboard poll while the wallet is still busy joins the same lookup.
+  const waiting = api.treasury({})
+  answer(250000)
+  assert.equal((await waiting).balance,250000)
+  assert.equal(calls,1)
+  wallet.balance = async () => { calls++; throw Error('private wallet detail') }
+  assert.equal((await api.treasury({})).balance,null)
+  assert.equal(calls,2)
 })

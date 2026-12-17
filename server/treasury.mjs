@@ -39,6 +39,7 @@ function parse(schema, value) {
 
 const uncertain = 'Check the wallet before retrying. Payment may have been sent.'
 const retry = 'Payment was not sent. Review the wallet before approving again.'
+export const balanceWait = 8000
 
 export function createTreasury(db, wallet) {
   const mode = wallet.mode
@@ -277,6 +278,23 @@ export function createTreasury(db, wallet) {
     return result
   }
 
+  // A slow wallet must not hold the ledger hostage or pile up wallet processes.
+  // Dashboards share one lookup and show an unknown balance after a short wait.
+  let pendingBalance = null
+  async function currentBalance() {
+    pendingBalance ??= Promise.resolve().then(() => wallet.balance()).finally(() => { pendingBalance = null })
+    let timer
+    try {
+      const value = await Promise.race([pendingBalance,
+        new Promise(resolve => { timer = setTimeout(resolve, balanceWait, null) })])
+      return Number.isSafeInteger(value) && value >= 0 ? value : null
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   return {
     _publish, _close, _stats, inspect, redeem, acknowledge,
     approve: body => operate(body, true),
@@ -291,11 +309,7 @@ export function createTreasury(db, wallet) {
     },
     async treasury(input) {
       parse(z.strictObject({}), input)
-      let balance = null
-      try {
-        const value = await wallet.balance()
-        if (Number.isSafeInteger(value) && value >= 0) balance = value
-      } catch {}
+      const balance = await currentBalance()
       return {balance, mode, funds: all('SELECT * FROM funds ORDER BY rowid DESC').map(fund),
         payments: all(paymentQuery + ' ORDER BY p.id').map(row => payment(row))}
     }
