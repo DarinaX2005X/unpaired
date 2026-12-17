@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChevronDown, NotebookPen, MessagesSquare, Wallet, ReceiptText, Copy } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, ChevronDown, CornerDownLeft, ReceiptText, Copy } from 'lucide-react'
 import type { Env, Evidence, EvidenceReceipt } from '../shared/types'
 import { api, Button, copy, Modal } from './ui'
-import '@fontsource-variable/newsreader/wght-italic.css'
+
 import './home.css'
 
 const shape = 'M10 0H230Q240 0 240 10V264a12 12 0 0 0 0 24V342Q240 352 230 352H10Q0 352 0 342V288a12 12 0 0 0 0-24V10Q0 0 10 0Z'
@@ -70,14 +70,78 @@ function Print({reward=false}:{reward?:boolean}){
   </svg>
 }
 
-function Pair(){
-  const [split,setSplit] = useState(false)
-  return <button className="up-pair" aria-label="Separate the conversation pass and reward ticket" aria-pressed={split}
-    onClick={()=>setSplit(!split)}>
-    <span aria-hidden="true"><Print/><Print reward/></span>
+// A rose engine traces the same lobed plate at successive angles and radii.
+const plate = range(540).map(i=>{
+  const t=i*Math.PI/270
+  const r=234+34*Math.cos(18*t)+15*Math.cos(6*t)
+  return (i?'L':'M')+(r*Math.cos(t)).toFixed(1)+' '+(r*Math.sin(t)).toFixed(1)
+}).join('')+'Z'
+const engraving = <svg aria-hidden="true" className="up-engine" viewBox="-540 -260 1080 520" preserveAspectRatio="none">
+  <defs>
+    <path id="up-plate" d={plate}/>
+    <linearGradient id="up-etch">
+      <stop stopColor="#5664b5"/><stop offset=".5" stopColor="#817995"/><stop offset="1" stopColor="#c19325"/>
+    </linearGradient>
+  </defs>
+  <g transform="scale(1.79 .94)" fill="none" stroke="url(#up-etch)" strokeWidth=".62">
+    {range(60).map(i=><use href="#up-plate" key={i} transform={'rotate('+(i*.68)+') scale('+(.61+i*.007)+')'}/>)}
+  </g>
+</svg>
+
+function Paper({reward=false}:{reward?:boolean}){
+  const [back,setBack]=useState(false)
+  const title=reward?'Reward ticket':'Conversation pass'
+  return <button className={'up-stage-paper '+(reward?'up-pay':'up-talk')} aria-pressed={back} aria-describedby={back?'up-side-'+Number(reward):undefined} aria-label={'Turn over '+title.toLowerCase()}
+    onClick={()=>setBack(!back)}
+    onPointerMove={e=>{
+      if(e.pointerType!=='mouse'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return
+      const box=e.currentTarget.getBoundingClientRect()
+      e.currentTarget.style.setProperty('--pitch',(0.5-(e.clientY-box.top)/box.height)*21+'deg')
+      e.currentTarget.style.setProperty('--yaw',((e.clientX-box.left)/box.width-0.5)*21+'deg')
+    }}>
+    <span className="up-lift"><span className="up-flip">
+      <span className="up-front" aria-hidden="true"><Print reward={reward}/></span>
+      <span className="up-back" id={'up-side-'+Number(reward)} aria-hidden={!back}>
+        <strong>{title}</strong>
+        <span>{reward?'Claim a reward without sharing your answers.':'Reply privately without giving a wallet address.'}</span>
+        <CornerDownLeft aria-hidden="true"/>
+      </span>
+    </span></span>
   </button>
 }
 
+function Stationery({kind}:{kind:'folder'|'letter'|'ledger'}){
+  return <svg aria-hidden="true" viewBox="0 0 360 106" className="up-stock" preserveAspectRatio="none">
+    <path fill="var(--shade)" d={kind==='folder'?'M1 106V21Q1 12 12 12H116Q122 12 129 20L145 37H348Q359 37 359 46V106Z':
+      kind==='letter'?'M1 106V69Q1 60 14 56L164 9Q180 4 196 9L346 56Q359 60 359 69V106Z':
+      'M1 106V47Q1 37 11 37H349Q359 37 359 47V106Z'}/>
+    {kind==='folder'&&<path d="M17 25H92M17 30H68" stroke="#536243" strokeWidth="2"/>}
+    <g className="up-insert">
+      <g transform={kind==='letter'?'translate(56 21) rotate(-4 124 45)':kind==='ledger'?'translate(30 12) rotate(4 140 45)':'translate(54 29) rotate(-4 140 45)'}>
+        <rect y="6" width="264" height="96" rx="3" fill="#d6d0bd" transform="rotate(6 130 44)"/>
+        <rect width="264" height="100" rx="3" fill="#fffdf4" stroke="#4c42252b"/>
+        {kind==='folder'?<g fill="#293c27">
+          <path d="M15 14H94V18H15ZM15 24H132V26H15ZM15 31H103V33H15Z"/>
+          {[14,22,28,21,14,25,32,37].map((h,i)=><rect key={i} x={166+i*10} y={45-h} width="6" height={h} opacity=".72"/>)}
+        </g>:kind==='letter'?<g>
+          <path d="M15 16H63M15 24H97M15 32H87" stroke="#525887" strokeWidth="2"/>
+          <path d="M110 44Q153 7 144 25T174 22Q176 18 156 43T198 24" stroke="#1b3066" strokeWidth="1.75" fill="none"/>
+          <path d="M209 9H251V45H209Z" fill="#a6b5fe" stroke="#fffdf4" strokeWidth="4" strokeDasharray="3 3"/>
+          <path d="M220 18L227 16L226 28Q226 32 230 32L228 38Q219 36 220 29ZM234 16L241 18L240 29Q239 36 231 38L233 31Z" fill="#282c53"/>
+        </g>:<g fill="none" stroke="#71491a">
+          <circle cx="35" cy="34" r="22"/><circle cx="35" cy="34" r="19" strokeDasharray="1 2" strokeWidth="3"/>
+          <path d="M26 24H44L26 44H44M35 19V24M35 44V49" strokeWidth="4"/>
+          {range(5).map(i=><path key={i} d={'M72 '+(13+i*9)+'H245'} opacity=".6"/>)}
+          <path d="M160 13V60M206 13V60" opacity=".6"/>
+        </g>}
+      </g>
+    </g>
+    <path fill="var(--face)" stroke="#00000018" d={kind==='letter'?'M1 106V65Q1 57 13 60L153 96Q180 103 207 96L347 60Q359 57 359 65V106':
+      kind==='ledger'?'M1 106V72Q1 62 11 62H349Q359 62 359 72V106':
+      'M1 106V67Q1 58 10 58H134Q141 58 148 65L155 72H350Q359 72 359 81V106'}/>
+    {kind==='ledger'&&<path d="M0 81H360" stroke="var(--shade)" strokeWidth="2" strokeDasharray="5 4"/>}
+  </svg>
+}
 function TestReceipt({receipt:r}:{receipt:EvidenceReceipt}){
   const [status,setStatus] = useState('')
   const title = r.scope==='application'?'Unpaired study payout':'Standalone wallet test'
@@ -85,7 +149,7 @@ function TestReceipt({receipt:r}:{receipt:EvidenceReceipt}){
     try {await copy(r.txid);setStatus('Copied')}
     catch {setStatus('Select the ID above to copy it manually.')}
   }
-  return <section className="up-record">
+  return <section className="up-stage-record">
     <h3>{title}</h3>
     <p>{r.network} · Block {r.height}</p>
     {r.consensusBranchId&&<p>Consensus branch ID <code>{r.consensusBranchId}</code></p>}
@@ -130,28 +194,32 @@ export default function Home({env}:{env:Env,parts:string[]}){
   const treasury = env.treasuryUrl+'/#treasury'
   return <div className="up-home">
     <section className="up-intro">
+      {engraving}
       <div className="up-copy">
-        <h1>Pay for feedback<br/>without collecting<br/><em>names.</em></h1>
-        <p>Run a study with private follow-ups and keep shielded Zcash payments separate from answers.</p>
+        <h1>Unpaired</h1>
+        <p>Pay people for feedback without asking for names. Private conversations stay separate from shielded Zcash payments.</p>
         <div className="row">
           <Button onClick={()=>location.hash=studio}>{sample||env.admin?'Open research studio':'Operator sign in'}<ArrowRight/></Button>
           <Button tone="soft" onClick={()=>location.hash=sample?'#try':'#pass'}>{sample?'Try as a participant':'Return with a pass'}</Button>
         </div>
       </div>
-      <Pair/>
+      <Paper/><Paper reward/>
     </section>
     <section className="up-access" aria-label="Who sees what">
-      <a href={studio}>
-        <span><NotebookPen/>Researcher<ArrowRight/></span>
-        <p>Read answers and ask follow-up questions without seeing wallet addresses.</p>
+      <a className="up-folder" href={studio}>
+        <Stationery kind="folder"/>
+        <span>Research studio<ArrowRight/></span>
+        <p>Design a study, send invitations and follow up on answers.</p>
       </a>
-      <a href={sample?'#try':'#pass'}>
-        <span><MessagesSquare/>Participant<ArrowRight/></span>
-        <p>Keep a pass to return to the conversation and a separate ticket to claim a reward.</p>
+      <a className="up-letter" href={sample?'#try':'#pass'}>
+        <Stationery kind="letter"/>
+        <span>Participant<ArrowRight/></span>
+        <p>{sample?'Try a study, save your passes and claim a simulated reward.':'Use your conversation pass to read and reply to messages.'}</p>
       </a>
-      <a href={treasury} target="_blank" rel="noopener noreferrer">
-        <span><Wallet/>Treasury<ArrowUpRight/></span>
-        <p>Verify tickets and pay shielded addresses without seeing answers or messages.</p>
+      <a className="up-ledger" href={treasury} target="_blank" rel="noopener noreferrer">
+        <Stationery kind="ledger"/>
+        <span>Treasury<ArrowUpRight/></span>
+        <p>Check the budget, approve claims and track payments.</p>
       </a>
     </section>
     <div className="up-notes">
@@ -167,3 +235,6 @@ export default function Home({env}:{env:Env,parts:string[]}){
     </div>
   </div>
 }
+
+
+
