@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
-import { createServer } from './http.mjs'
+import { createServer, validateOrigins } from './http.mjs'
 import { createResearch } from './research.mjs'
 import { createTreasury } from './treasury.mjs'
 import { createWallet } from './wallet.mjs'
@@ -28,8 +28,12 @@ export function configuration(env = process.env) {
     ![researchPort, treasuryPort].every(p => Number.isInteger(p) && p >= 1024 && p <= 65535)) {
     throw Error('Choose two distinct loopback ports between 1024 and 65535.')
   }
+  const proxy = env.UNPAIRED_RESEARCH_ORIGIN !== undefined || env.UNPAIRED_TREASURY_ORIGIN !== undefined
+  const researchUrl = proxy ? env.UNPAIRED_RESEARCH_ORIGIN : 'http://127.0.0.1:' + researchPort
+  const treasuryUrl = proxy ? env.UNPAIRED_TREASURY_ORIGIN : 'http://127.0.0.1:' + treasuryPort
+  validateOrigins(mode, researchUrl, treasuryUrl, proxy)
   const dir = resolve(env.UNPAIRED_DATA_DIR || join(root, 'data'), mode)
-  return {mode, dir, ports: {research: researchPort, treasury: treasuryPort}, tokens: {research, treasury}}
+  return {mode, dir, researchUrl, treasuryUrl, ports: {research: researchPort, treasury: treasuryPort}, tokens: {research, treasury}}
 }
 
 function secureDirectory(dir) {
@@ -53,9 +57,7 @@ function evidence() {
 }
 
 export async function start(env = process.env) {
-  const {mode, dir, ports, tokens} = configuration(env)
-  const researchUrl = 'http://127.0.0.1:' + ports.research
-  const treasuryUrl = 'http://127.0.0.1:' + ports.treasury
+  const {mode, dir, ports, tokens, researchUrl, treasuryUrl} = configuration(env)
   const databases = []
   const servers = []
   function open(name) {

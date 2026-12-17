@@ -109,19 +109,29 @@ async function bodyOf(req, res, fields, optional) {
   return body
 }
 
-function localOrigin(value) {
-  const url = new URL(value)
-  if (url.origin !== value || url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {
-    throw new Error('Expected a loopback HTTP origin.')
-  }
-  return url
+// Request headers never select a role, a scheme or an advertised URL.
+export function validateOrigins(mode, researchUrl, treasuryUrl, requireHttps = false) {
+  const urls = [researchUrl, treasuryUrl].map(value => {
+    const url = typeof value === 'string' && URL.parse(value)
+    if (!url || url.origin !== value) return null
+    if (!requireHttps && url.protocol === 'http:' && url.hostname === '127.0.0.1') return url
+    const labels = url.hostname.split('.')
+    const dns = url.hostname.length <= 253 && labels.length >= 2 &&
+      labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
+      /[a-z]/.test(labels.at(-1)) && labels.at(-1) !== 'localhost'
+    return mode === 'testnet' && url.protocol === 'https:' && url.port !== '0' && dns ? url : null
+  })
+  const [research, treasury] = urls
+  if (!research || !treasury || research.protocol !== treasury.protocol || researchUrl === treasuryUrl)
+    throw Error('Use two distinct canonical HTTPS origins with DNS names for proxied testnet.')
+  return {research, treasury}
 }
 
 export function createServer({ role, mode, researchUrl, treasuryUrl, handlers, adminToken, staticDir }) {
   if (!Object.hasOwn(routes, role) || !['sandbox', 'testnet'].includes(mode) || researchUrl === treasuryUrl) {
     throw new Error('Invalid role, mode or origin separation.')
   }
-  const current = { research: localOrigin(researchUrl), treasury: localOrigin(treasuryUrl) }[role]
+  const current = validateOrigins(mode, researchUrl, treasuryUrl)[role]
   const publicRoutes = { env: [], evidence: [], ...routes[role].public }
   const adminRoutes = { ...routes[role].admin }
   if (mode === 'sandbox') {
@@ -134,7 +144,7 @@ export function createServer({ role, mode, researchUrl, treasuryUrl, handlers, a
       for (const [key, value] of Object.entries(headers)) res.setHeader(key, value)
       if (req.socket.remoteAddress !== '127.0.0.1' ||
           req.headersDistinct.host?.length !== 1 || req.headers.host !== current.host) {
-        return fail(res, 403, 'BAD_HOST', 'Use the configured loopback address.')
+        return fail(res, 403, 'BAD_HOST', 'Use the configured service address.')
       }
       if (!req.url.startsWith('/api/')) {
         if (!['GET', 'HEAD'].includes(req.method)) return notFound(res)
