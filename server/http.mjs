@@ -33,7 +33,7 @@ const routes = {
       inspect: ['pass'], redeem: ['pass', 'address', 'receiptKey'],
       receipt: ['receiptKey'], acknowledge: ['receiptKey', 'phrase'],
     },
-    admin: { treasury: [], approve: ['id'], reconcile: ['id'], finance: ['id'], balanceCheck: [] },
+    admin: { treasury: [], approve: ['id'], reconcile: ['id'], finance: ['id'] },
   },
 }
 

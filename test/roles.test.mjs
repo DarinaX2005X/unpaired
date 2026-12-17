@@ -28,7 +28,7 @@ const verbs = {
   research: {public: ['enter', 'submit', 'conversation', 'respond'],
     admin: ['studies', 'publish', 'close', 'invite', 'results', 'followup', 'report']},
   treasury: {public: ['inspect', 'redeem', 'receipt', 'acknowledge'],
-    admin: ['treasury', 'approve', 'reconcile', 'finance', 'balanceCheck']},
+    admin: ['treasury', 'approve', 'reconcile', 'finance']},
 }
 const closes = Date.now() + 3600000
 const setup = {
@@ -112,6 +112,12 @@ test('each verb answers only on its own origin, by POST, and admin verbs only to
         // A participant verb works without any operator credential.
         expect(role + ' ' + verb + ' participant', (await own(verb)).status, [400])
       }
+    }
+  }
+  // Verbs without a service handler are not routed, even for their operator.
+  for (const verb of ['balanceCheck', 'sampleInvite', 'demoWallet', '_publish', '_stats']) {
+    for (const role of ['research', 'treasury']) {
+      expect(role + ' unrouted ' + verb, (await call[role](verb, {headers: bearer(role)})).status, [404])
     }
   }
   assert.deepEqual(failures, [])
