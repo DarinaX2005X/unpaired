@@ -127,6 +127,9 @@
 .rs-report thead{position:sticky;top:0;z-index:1;background:var(--paper);
   box-shadow:0 0 0 var(--inset) var(--paper);clip-path:inset(-1px calc(-1 * var(--inset)) 0)}
 .rs-report th[scope=col]{padding-top:0;padding-bottom:0}
+.rs-report th[scope=col]:not(:first-child){vertical-align:bottom}
+.rs-report th a:focus-visible{outline-offset:-3px}
+.rs-report tbody summary{scroll-margin-top:170px}
 .rs-report th a{
   display:block;position:relative;font-size:clamp(17px,1.45vw,20px);letter-spacing:-.01em;line-height:1.2;
   font-weight:640;text-decoration:none;padding:16px 18px 18px;margin-top:10px;border-radius:0 8px 0 0;
@@ -194,7 +197,8 @@
  .rs-nav>a{flex:auto}
  .rs-report{--column-gap:12px;--answer-width:34%}
  .rs-cols3{--answer-width:27%}
- .rs-report thead{position:static}
+ .rs-report .rs-totals small{display:block}
+ .rs-writing td{hyphens:auto}
  .rs-report th a{font-size:15px;padding:10px}
  .rs-report th small{font-size:14px}
  .rs-report th[scope=row]{padding-right:0}
@@ -219,6 +223,17 @@
  .rs-shelf{grid-template-columns:minmax(0,1fr);gap:22px}
  .rs-issue .row,.rs .ui-intro>.row{gap:6px}
  .rs-issue .ui-btn,.rs .ui-intro .ui-btn{padding-inline:9px}
+}
+@media(max-width:540px){
+ .rs-cols3 .rs-answers{width:26%}
+ .rs-cols3{--column-gap:6px}
+ .rs-cols3 th a{padding-inline:4px}
+ .rs-cols3 .rs-format button{letter-spacing:-.015em}
+ .rs-cols3 .rs-writing summary{line-height:1.3;text-decoration:underline;text-underline-offset:3px}
+ .rs-cols3 .rs-writing summary::after{display:none}
+}
+@media(max-height:560px){
+ .rs-report thead{position:static}
 }
 @media print{
   body:has(.rs-print) *:not(:has(.rs-print),.rs-print,.rs-print *){display:none!important}
