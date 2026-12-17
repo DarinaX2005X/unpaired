@@ -224,3 +224,50 @@ test('acknowledgement attempts persist and receipts resume after expiration', as
   t.mock.timers.tick(60000)
   await assert.rejects(restarted.acknowledge(wrong), {code: 'INVALID_PHRASE'})
 })
+
+import { createWallet } from '../server/wallet.mjs'
+import childProcess from 'node:child_process'
+import { Writable } from 'node:stream'
+
+test('only an interrupted preflight with the same wallet can return to manual approval', async t => {
+  const env = {UNPAIRED_TAZ_DIR:process.cwd(), UNPAIRED_TAZ_FUNDING:'a'.repeat(64)}
+  let stopAt, sends = 0, interrupted
+  t.mock.method(childProcess,'execFile',(_binary,args,opts,callback) => ({
+    stdin: new Writable({write(chunk,encoding,done) {
+      const action = args.at(-1)
+      const {txid} = JSON.parse(chunk)
+      if (action === 'send') sends++
+      if (action === stopAt) interrupted()
+      else if (action === 'validate') callback(null, '{"valid":true}')
+      else if (action === 'balance') callback(null, JSON.stringify({txid,spent:false,tip:5000000,confirmations:1,zats:20000}))
+      else callback(Error('Unavailable'))
+      done()
+    }})
+  }))
+  for (const [phase, replace, expected] of [
+    ['balance', false, 'failed'],
+    ['balance', true, 'review'],
+    ['send', false, 'review'],
+    ['send', true, 'review']
+  ]) {
+    const db = new DatabaseSync(':memory:')
+    const journal = new DatabaseSync(':memory:')
+    const other = new DatabaseSync(':memory:')
+    t.after(() => { db.close(); journal.close(); other.close() })
+    const api = createTreasury(db, createWallet(journal,'testnet',env))
+    api._publish(terms)
+    const body = {...await claim(),address:'utest1' + 'q'.repeat(100)}
+    const {id} = await api.redeem(body)
+    stopAt = phase
+    const blocked = new Promise(resolve => { interrupted = resolve })
+    void api.approve({id})
+    await blocked
+    const restarted = createTreasury(db,createWallet(replace ? other : journal,'testnet',env))
+    assert.equal((await restarted.receipt({receiptKey:body.receiptKey})).state,expected)
+    if (expected === 'review') {
+      assert.equal((await restarted.reconcile({id})).state,'review')
+      assert.equal((await restarted.approve({id})).state,'review')
+    }
+  }
+  assert.equal(sends,2)
+})

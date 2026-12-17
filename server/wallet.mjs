@@ -164,6 +164,12 @@ function testnet(db, secret, env) {
   }
   return {
     mode:'testnet', validate, inbox:forbidden, demoWallet:forbidden,
+    // Proof is meaningful only while Treasury still holds the matching preflight
+    // marker. Never infer non-broadcast from a missing wallet row alone.
+    preflightTag(id, op) {
+      if (find(id)) return null
+      return createHmac('sha256',secret).update(JSON.stringify(['preflight',funding,dir,id,op])).digest('hex')
+    },
     async balance() {
       const txid = source()
       if (!txid) return null
@@ -172,7 +178,7 @@ function testnet(db, secret, env) {
         return source() === txid ? funds : null
       } catch { return null }
     },
-    async send(input) {
+    async send(input, beforeBroadcast) {
       const p = request.parse(input)
       const fingerprint = stamp(p)
       const row = find(p.id)
@@ -190,6 +196,9 @@ function testnet(db, secret, env) {
       // A unique source reserves the single note across concurrent approvals.
       // From this commit onward even a timeout may have delivered the payment.
       db.prepare('INSERT INTO spends (id,stamp,source) VALUES (?,?,?)').run(p.id,fingerprint,txid)
+      // A crash between the reservation and the marker change stays in review.
+      // Both durable writes must finish before handing off to the signer.
+      beforeBroadcast?.()
       const result = spend.parse(await cli(dir,'send',{txid,address:p.address,zats:p.amount,memo:p.memo}))
       if (result.status !== 'submitted') throw Error('Check broadcast status.')
       remember(p.id,result.txid)
@@ -218,5 +227,3 @@ function testnet(db, secret, env) {
     }
   }
 }
-
-

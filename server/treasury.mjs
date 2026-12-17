@@ -81,6 +81,15 @@ export function createTreasury(db, wallet) {
   const config = get('SELECT * FROM treasury_config')
   if (config.mode !== mode) throw Error('Use a separate treasury database for this wallet mode.')
   // The supervised service opens its own database once, before accepting requests.
+  // Only a matching testnet wallet with no reservation AND a surviving preflight
+  // marker can establish that handoff to the native signer never occurred.
+  if (mode === 'testnet' && wallet.preflightTag) {
+    for (const {id, operation} of all("SELECT id, operation FROM payments WHERE state='processing' AND txid IS NULL")) {
+      const marker = /^([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(operation)
+      if (marker && wallet.preflightTag(id, marker[1]) === marker[2])
+        update("UPDATE payments SET state='failed', operation=NULL, issue=? WHERE id=? AND operation=?", retry, id, operation)
+    }
+  }
   update("UPDATE payments SET state='review', operation=NULL, issue=? WHERE state='processing'", uncertain)
 
   function policyRow(key) {
@@ -204,15 +213,22 @@ export function createTreasury(db, wallet) {
       fail(403, 'EXAMPLE', 'Examples are sandbox only.')
     // Commit the intent before any wallet call. A crash leaves a durable reconciliation obligation.
     const op = randomBytes(16).toString('hex')
+    const tag = sending && mode === 'testnet' && wallet.preflightTag?.(id, op)
+    let operation = tag ? op + '.' + tag : op
     if (!update(`UPDATE payments SET state='processing', operation=?, issue=NULL
-      WHERE id=? AND state=?`, op, id, current.state).changes) return read(id)
+      WHERE id=? AND state=?`, operation, id, current.state).changes) return read(id)
+    function beforeBroadcast() {
+      if (!update("UPDATE payments SET operation=? WHERE id=? AND state='processing' AND operation=?",
+        op, id, operation).changes) throw Error('Approval is no longer active.')
+      operation = op
+    }
 
     const args = {id, address: current.address, amount: current.amount, memo: memo(current)}
     let state = 'review'
     let reference = current.txid
     let height = null
     try {
-      const result = sending ? await wallet.send(args) : await wallet.lookup({...args, txid: reference})
+      const result = sending ? await wallet.send(args, beforeBroadcast) : await wallet.lookup({...args, txid: reference})
       const next = sending ? 'submitted' : result.state
       const candidate = result.txid ?? reference
       if (next === 'failed') {
@@ -231,7 +247,7 @@ export function createTreasury(db, wallet) {
     }
     const issue = state === 'review' ? uncertain : state === 'failed' ? retry : null
     update(`UPDATE payments SET state=?, txid=?, height=?, issue=?, operation=NULL
-      WHERE id=? AND operation=?`, state, reference, height, issue, id, op)
+      WHERE id=? AND operation=?`, state, reference, height, issue, id, operation)
     return read(id)
   }
 

@@ -111,4 +111,3 @@ test('testnet adapter uses only JSON stdin and reconciles a lost reply without r
   assert.equal(sends,2)
   assert.throws(() => createWallet(db,'testnet',{...env,UNPAIRED_TAZ_FUNDING:spend}),/origin changed/)
 })
-
