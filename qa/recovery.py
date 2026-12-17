@@ -1,6 +1,5 @@
 """Recover a lost batch and separate bearer files in an isolated sandbox."""
 import json
-import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -22,7 +21,7 @@ def recover_batch(studio, research):
     studio.get_by_label("Study title").fill("Wallet navigation")
     studio.locator("#ub-step-2").click()
     studio.locator("#ub-capacity").fill("2")
-    studio.get_by_role("checkbox", name=re.compile("memo", re.I)).check()
+    studio.get_by_role("switch", name="Offer an optional wallet memo test").check()
     button(studio, "Publish study").click()
     studio.get_by_label("How many links?", exact=False).fill("2")
     attempts = []
@@ -66,9 +65,7 @@ def save_passes(browser, research, invite):
             button(slip, "Save file").click()
         files[key] = json.loads(saved.value.path().read_bytes())
         assert set(files[key]) == {key}
-    disclosure = tester.get_by_text("Link safety & recovery", exact=True)
-    if disclosure.count():
-        disclosure.click()
+    tester.get_by_text("Link safety & recovery", exact=True).click()
     button(tester, "Clear this tab’s recovery copy").click()
     button(tester, "Forget both links").click()
     expect(tester.get_by_role("heading", name="Open your conversation pass")).to_be_visible()
@@ -133,10 +130,11 @@ def compare(studio, study):
     button(studio, "Duplicate").click()
     expect(studio.get_by_label("Study title")).to_have_value("Wallet navigation (copy)")
     studio.locator("#ub-step-2").click()
-    expect(studio.get_by_role("checkbox", name=re.compile("memo", re.I))).not_to_be_checked()
+    expect(studio.get_by_role("switch", name="Offer an optional wallet memo test")).not_to_be_checked()
     button(studio, "Publish study").click()
     studio.get_by_role("link", name="Results", exact=True).click()
     button(studio, "Compare studies").click()
+    expect(studio.get_by_role("heading", name="Side by side", exact=True)).to_be_visible()
     reports = download(studio, "Export reports")
     assert len(reports) == 2
     old, new = sorted(reports, key=lambda r: r["study"]["id"] != study)

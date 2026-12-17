@@ -127,7 +127,7 @@ def journey(browser, research, treasury):
     studio.locator("#ub-step-1").click()
     evidence(studio, "builder")
     studio.locator("#ub-step-2").click()
-    studio.get_by_role("checkbox", name=re.compile("memo", re.I)).check()
+    studio.get_by_role("switch", name="Offer an optional wallet memo test").check()
     button(studio, "Publish study").click()
     button(studio, "Create invitation").click()
     invite = studio.get_by_role("link", name="Open study", exact=True).get_attribute("href")
@@ -143,6 +143,7 @@ def journey(browser, research, treasury):
     button(participant, "Submit feedback").tap()
     expect(participant.get_by_role("link", name="Open conversation")).to_be_visible()
     participant.reload()
+    expect(participant.get_by_role("heading", name="Your passes", exact=True)).to_be_visible()
     expect(participant.get_by_role("link", name="Open conversation")).to_be_visible()
     evidence(participant, "passes")
     studio.reload()
@@ -197,7 +198,8 @@ def journey(browser, research, treasury):
 
     studio.reload()
     studio.get_by_role("link", name="Results", exact=True).click()
-    expect(studio.get_by_role("heading", name="Study results")).to_be_visible()
+    expect(studio.get_by_role("heading", name="Study results", exact=True)).to_be_visible()
+    expect(studio.get_by_role("heading", name="Participation & rewards", exact=True)).to_be_visible()
     evidence(studio, "results")
     report = download(studio, "Export report")
     assert report["study"]["id"] == policy
