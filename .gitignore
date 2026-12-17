@@ -2,6 +2,8 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+qa/__pycache__/
+*.pyc
 *.local
 *.log
 *.db*

@@ -4,6 +4,8 @@
 
 An invited tester who gets stuck earns the same reward as someone who finishes the task. They can collect it without ever replying to the researcher.
 
+In a [supervised browser trial](docs/application-evidence.json), Unpaired paid **0.01 TAZ** on Zcash testnet. The receiving wallet decrypted the memo, and the app confirmed payment before accepting the phrase.
+
 [Try the local app](#4-installation) · [Five-minute walkthrough](#6-testing) · [How the separation works](docs/architecture.md) · [Testnet guide](docs/testnet.md)
 
 ## 1. Team
@@ -32,7 +34,14 @@ The workflow has a practical precedent. At [Mexico Tech Week](https://forum.zcas
 
 On **Zcash testnet**, Treasury sends test coins (TAZ) to a shielded destination through a [Rust client](tools/taz/) using `librustzcash`, `orchard` and `lightwalletd`. If the study enables the memo exercise, the payment carries a phrase. Once paid, testers can look for it in their wallet and enter it on their receipt. Researchers see a count of matches. A match shows knowledge of the phrase, and silence could mean someone skipped the exercise.
 
-In a [standalone wallet trial](docs/testnet-evidence.json), two disposable profiles on one host exchanged 0.01 TAZ at block 4,756,491. The receiving profile checked the amount and decrypted the memo locally. This trial exercised the native client independently of the study app. A public observer can see a transaction occurred, but the chain alone [doesn’t reveal the shielded recipient, amount or memo](https://z.cash/learn/is-zcash-traceable/). Select **View testnet evidence** on the home page to inspect the recorded transaction reference.
+Select **View testnet evidence** on the home page to inspect two recorded transfers.
+
+| Testnet block | What we checked |
+| --- | --- |
+| [4,756,520 · Application](docs/application-evidence.json) | An automated Chromium session submitted synthetic feedback and exercised the payout flow. Unpaired rejected an unsupported destination and a wrong phrase. One claim led to one confirmed payment and one acknowledgement. |
+| [4,756,491 · Native wallet](docs/testnet-evidence.json) | Two disposable profiles on one host checked the shielded amount, memo and change independently of the study app. |
+
+A public observer can check the transaction IDs and blocks. Verifying the recorded wallet observations requires private access because the chain alone [doesn’t reveal the shielded recipient, amount or memo](https://z.cash/learn/is-zcash-traceable/).
 
 Before payment, the browser hides a random ticket number while Research signs it. Treasury verifies the resulting [blind signature](https://www.rfc-editor.org/rfc/rfc9474.html) and checks for reuse. This part runs off-chain in both modes. **Sandbox** uses local simulated payments throughout.
 

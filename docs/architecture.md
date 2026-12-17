@@ -55,7 +55,7 @@ This proves possession of a ticket signed for the study. A participant may share
 | State | Next safe action |
 | --- | --- |
 | `queued` | The claim has reserved a slot. Review the destination and approve once. |
-| `processing` | A durable operation ID guards the wallet call. Wait for it to finish. A process restart moves interrupted work to review. |
+| `processing` | A durable operation ID guards the wallet call. After a restart, uncertain work goes to review. Testnet preflight can return to failed only if the original marker matches and the wallet has no reservation. |
 | `submitted` | Look up the transaction to check for a mined height. |
 | `review` | The outcome is uncertain. Reconcile against saved wallet records. Do not issue a replacement. |
 | `failed` | The adapter reported a definitive failure. Fix the cause before approving again. |
@@ -73,6 +73,8 @@ For the optional exercise, Treasury derives a stable 16-hex-digit phrase from th
 - **Operational scope.** The loopback server takes an exclusive instance lock. Each database has its own transaction boundary. Power loss during study publication could leave unmatched policy metadata. Back up related files consistently. There is no distributed transaction, sustained load guarantee or automatic chain reorganization monitor.
 
 ## Verify and extend
+
+The [application trial](application-evidence.json) records the exact application revision used to send 1,000,000 zats (0.01 TAZ) on testnet, with a 2,000-zat fee. The [earlier native trial](testnet-evidence.json) exercised two local wallet profiles outside the application. The app loads these records at startup and exposes a subset through `/api/evidence`. A reviewer can compare each transaction ID and mined height with a testnet node. The files report local observations of memo decryption and the application’s acknowledgement. They are static records, with no live chain lookup or independent proof of the private data.
 
 Run `npm test` at the root. [Signature tests](../test/tickets.test.mjs) check an RFC vector and modified messages. [Research](../test/research.test.mjs) and [Treasury](../test/treasury.test.mjs) tests race submissions and claims. [Wallet tests](../test/wallet.test.mjs) inject lost responses. [HTTP tests](../test/http.test.mjs) exercise operator boundaries. [The joined service test](../test/journey.test.mjs) searches database files and reports for specific synthetic values. [Browser QA](../qa/README.md) checks traffic on a representative journey. These checks can catch regressions without proving general anonymity.
 
