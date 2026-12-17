@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, Wallet, Presentation, File, Info, Trash2, X} from 'lucide-react'
 import type {Env, Question, Study, Setup} from '../shared/types'
 import {api, Button, Intro, Modal, money, Notice, when} from './ui'
+import {createPublisher, readDraft, type Outcome} from '../shared/publication.mjs'
 import './builder.css'
 
 type Brief = Pick<Setup,'title'|'intro'|'task'|'questions'>
@@ -13,6 +14,12 @@ type Props = {env:Env;parts:string[]}
 const steps = ['Brief','Questions','Rewards']
 const templates = ['Wallet test','Workshop','Blank']
 const day = 86400000
+// Reaches localStorage lazily, so blocked storage fails inside the caller's try.
+const local = {
+  getItem:(key:string)=>localStorage.getItem(key),
+  setItem:(key:string,value:string)=>localStorage.setItem(key,value),
+  removeItem:(key:string)=>localStorage.removeItem(key)
+}
 
 function question(type:Question['type']='text',prompt='',options?:string[],required=type!=='text'):Question {
   return {id:crypto.randomUUID(),type,prompt,required,options}
@@ -137,8 +144,8 @@ function Load({env,id}:{env:Env;id?:string}){
   const storage='unpaired:builder:'+env.mode+':'+(id||'new')
   const [saved]=useState(()=>{
     try {
-      const value=JSON.parse(localStorage.getItem(storage)||'null')
-      if(value?.questions?.length && typeof value.reward==='string'){setup(value);return value as Draft}
+      const value=readDraft(local,storage)
+      if(value){setup(value);return value as Draft}
     } catch { /* Editing without storage is supported. */ }
   })
   const [start,setStart]=useState(()=>saved||(!id?initial(env):null))
@@ -170,7 +177,16 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
   const top=useRef<HTMLDivElement>(null)
   const paper=useRef<HTMLDivElement>(null)
   const lock=useRef(false)
+  const [publisher]=useState(()=>createPublisher({storage:local,scope:storage,post:body=>api<Study>('publish',body)}))
   const budget=zats(d.reward)*slots(d.capacity)
+  // A publish interrupted by a reload is repeated with its own ID before anything else is sent.
+  useEffect(()=>{
+    if(lock.current||!publisher.pending()) return
+    const route=location.hash
+    lock.current=true
+    setBusy(true)
+    void publisher.resume(setup(d)).then(outcome=>finish(outcome,route))
+  },[])
   function edit(patch:Partial<Draft>){
     const next={...d,...patch}
     setDraft(next)
@@ -208,15 +224,18 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
     const route=location.hash
     lock.current=true
     setBusy(true)
-    try {
-      const study=await api<Study>('publish',{setup:s})
+    finish(await publisher.publish(s),route)
+  }
+  function finish(outcome:Outcome|undefined,route:string){
+    if(outcome?.kind==='published'){
       try {localStorage.removeItem(storage)} catch { /* The study is already published. */ }
-      if(location.hash===route) location.replace('#study/'+study.id+'/invite')
-    } catch(e) {
-      setError((e instanceof Error?e.message:'Couldn’t confirm publication.')+' Check your study list before trying again.')
-      lock.current=false
-      setBusy(false)
+      if(location.hash===route) location.replace('#study/'+outcome.study.id+'/invite')
+      return
     }
+    if(outcome) setError((outcome.kind==='earlier'?'An earlier publish of this draft went through.':
+      outcome.error instanceof Error?outcome.error.message:'Couldn’t confirm publication.')+' Check your study list before trying again.')
+    lock.current=false
+    setBusy(false)
   }
   function modify(i:number,patch:Partial<Question>){
     edit({questions:d.questions.map((q,j)=>j===i?{...q,...patch}:q)})
@@ -341,7 +360,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
     {discard&&<Modal title="Discard this draft?" onClose={()=>setDiscard(false)}>
       <div className="stack"><p>This removes the draft from this device. Published studies won’t change.</p>
         <div className="row"><Button tone="danger" onClick={()=>{
-          try {localStorage.removeItem(storage);location.hash='#studio'}
+          try {localStorage.removeItem(storage);publisher.discard();location.hash='#studio'}
           catch {setDiscard(false);setError('Can’t remove the saved draft. Check browser storage permissions.')}
         }}>Discard draft</Button><Button tone="soft" onClick={()=>setDiscard(false)}>Keep editing</Button></div>
       </div>
