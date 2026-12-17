@@ -69,7 +69,19 @@ function validateAnswers(questions, answers) {
   return JSON.stringify(values)
 }
 
-export function createResearch(db, bridge) {
+// A store belongs to the network mode that first opened it, like the treasury and wallet stores.
+// Stores from before this marker adopt the current mode, unless sandbox-only examples prove otherwise.
+function claimMode(db, mode) {
+  if (!['sandbox','testnet'].includes(mode)) throw Error('Unsupported research mode.')
+  db.exec(`CREATE TABLE IF NOT EXISTS research_config (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), mode TEXT NOT NULL) STRICT`)
+  const known = db.prepare('SELECT mode FROM research_config').get()?.mode ??
+    (mode === 'testnet' && db.prepare('SELECT 1 FROM studies WHERE example=1 LIMIT 1').get() ? 'sandbox' : mode)
+  if (known !== mode) throw Error('Use a separate research database for this mode.')
+  db.prepare('INSERT OR IGNORE INTO research_config VALUES (1,?)').run(mode)
+}
+
+export function createResearch(db, bridge, mode) {
   db.exec(`
     PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS studies (
@@ -94,6 +106,7 @@ export function createResearch(db, bridge) {
       requestHash TEXT PRIMARY KEY, study TEXT UNIQUE NOT NULL REFERENCES studies(id), setupHash TEXT NOT NULL
     ) STRICT;
   `)
+  if (mode !== undefined) claimMode(db, mode)
 
   // Callbacks must be synchronous. Never hold a write lock while signing.
   function write(fn) {

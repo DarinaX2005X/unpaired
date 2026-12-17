@@ -100,7 +100,7 @@ export async function start(env = process.env) {
     const treasury = createTreasury(finance, wallet)
     const research = createResearch(open('research'), {
       publish: treasury._publish, close: treasury._close, stats: treasury._stats,
-    })
+    }, mode)
     if (mode === 'sandbox') {
       treasury.demoWallet = async body => Object.hasOwn(body, 'receiptKey')
         ? wallet.inbox(await treasury.receipt(body)) : wallet.demoWallet(body)
