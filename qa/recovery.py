@@ -3,7 +3,7 @@ import json
 
 from playwright.sync_api import expect, sync_playwright
 
-from journey import button, download, evidence, sandbox
+from journey import button, download, evidence, report_values, sandbox
 
 
 def page_for(browser, origin):
@@ -134,7 +134,9 @@ def compare(studio, study):
     button(studio, "Publish study").click()
     studio.get_by_role("link", name="Results", exact=True).click()
     button(studio, "Compare studies").click()
-    expect(studio.get_by_role("heading", name="Side by side", exact=True)).to_be_visible()
+    # The fresh copy is first, followed by the paid study with the incorrect memo.
+    expect(report_values(studio, "Payments confirmed")).to_have_text(["0", "1"])
+    expect(report_values(studio, "Memo phrases returned")).to_have_text(["Off", "0 / 1 (0%)"])
     reports = download(studio, "Export reports")
     assert len(reports) == 2
     old, new = sorted(reports, key=lambda r: r["study"]["id"] != study)

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import QRCode from 'qrcode'
-import { ArrowUpRight, ChevronLeft, Copy, Download, ExternalLink, Plus, Printer, RefreshCw, ChartColumn, Shuffle, Trash2, QrCode } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, Copy, Download, ExternalLink, Plus, Printer, RefreshCw, ChartColumn, Trash2, QrCode } from 'lucide-react'
 import type { Env, Study, Thread } from '../shared/types'
 import { api, AppError, secret, money, when, saveJSON, copy, Button, Intro, Notice, Empty, Modal } from './ui'
 import { invitationHash } from '../shared/invitations.mjs'
@@ -155,18 +155,18 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
   const open=s.status==='open'
   function replaceStudy(study:Study) {seq.current++;setData(prev=>prev && {...prev,study})}
   return <>
-    <div className="row rs-back"><a href="#studio"><ChevronLeft size={16}/> Studies</a>
-      {s.example && <span className="rs-state">Example</span>}<span className="rs-state">{status(s)}</span>
-    </div>
+    <div className="row rs-back"><a href="#studio"><ChevronLeft size={16}/> Studies</a></div>
     <Intro title={s.title} actions={<>
       <Button tone="ghost" disabled={!!pending} onClick={()=>load()} busy={pending==='load'}><RefreshCw/> Refresh</Button>
       <Button tone="ghost" onClick={()=>go('new/'+id)}><Copy/> Duplicate</Button>
       <Button busy={pending==='report'} disabled={!!pending} onClick={()=>run('report',async()=>{
         saveJSON('study-'+id+'.json',await api('report',{id}))
       })}><Download/> Export report</Button>
-    </>}>{s.responses} of {s.capacity} {s.capacity===1?'response':'responses'} · {money(s.reward)} each{env.mode==='sandbox'?' (simulated)':''}</Intro>
-    <nav aria-label="Study" className="rs-nav">{Object.entries(tabs).map(([k,label])=>
-      <a key={k} aria-current={active===k?'page':undefined} href={'#study/'+id+'/'+k}>{label}{k==='invite' && batch?' •':''}</a>)}</nav>
+    </>}>{s.example?'Example study · ':''}{status(s)} · {s.responses} of {s.capacity} {s.capacity===1?'response':'responses'} · {money(s.reward)} each{env.mode==='sandbox'?' (simulated)':''}</Intro>
+    <nav aria-label="Study" className="rs-nav ui-tabs">{Object.entries(tabs).map(([k,label])=>
+      <a key={k} aria-current={active===k?'page':undefined} href={'#study/'+id+'/'+k}>{label}{k==='invite' && batch && active!==k && <span> ({batch.links.length})</span>}</a>)}
+      {active==='results'&&<Button tone="ghost" onClick={()=>go('compare/'+id)}><ChartColumn/> Compare studies</Button>}
+    </nav>
     {alert}
     {active==='results' && <Results study={s} threads={threads}/>}
     {active==='invite' && (batch && batch.state!=='ready' ?
@@ -214,23 +214,23 @@ function Invitations({s,env,busy,batch,clear,generate}:{s:Study,env:Env,busy:str
   const [confirm,setConfirm]=useState(false)
   const open=s.status==='open'
   const local=['127.0.0.1','localhost','[::1]'].includes(new URL(env.researchUrl).hostname)
-  return <div className="rs-split rs-paper">
-    <section className="stack panel rs-block">
-      <h2>{open?'Invite participants':'Enrollment ended'}</h2>
-      <dl>{Object.entries({'Invitation slots':s.capacity,'Links created':s.invited,'Used once':s.responses,'Unused links':s.invited-s.responses}).map(([key,v])=><div className="between" key={key}><dt>{key}</dt><dd>{v}</dd></div>)}</dl>
+  return <div className="rs-split rs-paper rs-issue">
+    <section className="stack rs-block">
+      <h2>{!open?'Enrollment ended':batch?'Invitation totals':'Invite participants'}</h2>
       {open && !batch && (left>0?<form className="stack" onSubmit={e=>{e.preventDefault();generate(Number(n))}}>
-        <label className="field">How many links? ({left} available)
+        <label className="between rs-quantity">How many links?
           <input type="number" min={1} max={left} value={n} required onChange={e=>setN(e.target.value)}/></label>
-        <p>Each link reserves one slot. Save or print it before reloading. Lost links can’t be replaced.</p>
+        <p>{left===1?'This link reserves the last slot.':'Each link reserves one of the '+left+' remaining slots.'} Save or print before reloading. Lost links can’t be replaced.</p>
         <Button type="submit" disabled={!!busy} busy={busy==='invite'}><QrCode/> Create {n==='1'?'invitation':'invitations'}</Button>
+        <p className="rs-network">{local?'Local links work on the host computer or an Android phone with USB port forwarding. See docs/phone.md for setup.':'Participants need access to both the study and treasury sites.'}</p>
       </form>:<p>All links have been created. Duplicate this study to invite another cohort.</p>)}
       {!open && <p>Unused links have expired. Earned tickets keep their original deadline.</p>}
-      {open && !batch && <Notice>{local?'Local links and QR codes work only on the host computer or on an Android phone with USB port forwarding. See docs/phone.md for setup.':'Participants need network access to both the study and treasury sites.'}</Notice>}
+      {(s.invited>0||batch)&&<dl>{Object.entries({'Invitation slots':s.capacity,'Links created':s.invited,'Used':s.responses,'Unused links':s.invited-s.responses}).map(([key,v])=><div className="between" key={key}><dt>{key}</dt><dd>{v}</dd></div>)}</dl>}
     </section>
-    {batch ? <div className="stack">
+    {batch ? <div className="stack rs-batch">
       <div className="stack rs-controls">
-        <h2>{batch.length} shuffled {batch.length===1?'invitation':'invitations'}</h2>
-        <Notice>Save or print these private links now. They disappear on reload. A link can still appear here after use.</Notice>
+        <h2>{batch.length===1?'1 invitation ready':batch.length+' shuffled invitations'}</h2>
+        <p role="status">Save or print {batch.length===1?'the private link':'these private links'} before reloading. Used links can still appear here.</p>
         <div className="row">
           <Button onClick={()=>window.print()}><Printer/> Print QR codes</Button>
           <Button tone="soft" onClick={()=>saveJSON('private-invitations.json',{study:s.title,links:batch})}><Download/> Save links</Button>
@@ -242,11 +242,11 @@ function Invitations({s,env,busy,batch,clear,generate}:{s:Study,env:Env,busy:str
         <div className="stack"><p>Saved copies will still work until used or enrollment ends. You won’t be able to display these links again.</p>
         <Button tone="danger" onClick={()=>{clear();setConfirm(false);setN('1')}}>Clear from this page</Button></div>
       </Modal>}
-    </div>:<section className="panel rs-block stack rs-stub">
-      <Shuffle size={30}/><h2>One person, one draw</h2>
+    </div>:<section className="stack rs-stub">
+      <h2>Distribute privately</h2>
       <p>Print and cut the shuffled invitations. Let each person draw one without recording who took which code.</p>
-      <p>Anyone with the link can use it. Keep spare copies private and avoid sending codes in a group chat.</p>
-      <p className="muted">A link limits submissions to one per invitation. It can’t prevent someone from using two different invitations.</p>
+      <p>Anyone with a link can use it. Keep spare copies private and avoid posting codes in a group chat.</p>
+      <details><summary>Can someone answer twice?</summary><p>Each link works once. Someone with two links can submit two responses.</p></details>
     </section>}
   </div>
 }
@@ -256,19 +256,29 @@ function Slip({link,s,sandbox,local}:{link:string,s:Study,sandbox:boolean,local:
   const [copied,setCopied]=useState('')
   const [failed,setFailed]=useState(false)
   useEffect(()=>{QRCode.toCanvas(ref.current!,link,{width:288,margin:4}).catch(()=>setFailed(true))},[link])
+  const reveal=useRef<HTMLDetailsElement>(null)
+  async function copyLink(){
+    try {await copy(link);setCopied('Copied')}
+    catch {if(reveal.current)reveal.current.open=true;setCopied('Select the link below')}
+  }
   return <article className="rs-slip">
-    {failed?<strong>QR unavailable</strong>:<canvas ref={ref} aria-label="Scan to join this study"/>}
-    <div className="stack">
-      <div><h3>{s.title}</h3><p>Single use · {money(s.reward)}{sandbox?' simulated':''}</p><p className="muted">Submit by {when(s.closes)}</p></div>
-      {local && <strong>Local link and QR code. Use the host computer or an Android phone with USB port forwarding.</strong>}
-      <div className="row rs-controls">
-        {s.status==='open' && <a className="rs-open" target="_blank" rel="noreferrer noopener" href={link}>Open study <ExternalLink size={16}/></a>}
-        <Button tone="soft" onClick={async()=>{try{await copy(link);setCopied('Copied')}catch{setCopied('Select the link below')}}}><Copy/> {copied||'Copy link'}</Button>
+    <div className="rs-pass">
+      <div className="rs-code">
+        {failed?<strong>QR unavailable</strong>:<canvas ref={ref} aria-label="Scan to join this study"/>}
       </div>
-      <input className="rs-controls" aria-label="Private link" readOnly value={link} onFocus={e=>e.target.select()}/>
+      <div className="rs-pass-body">
+        <h3>{s.title}</h3>
+        <p>Single use · {money(s.reward)}{sandbox?' simulated':''}</p>
+        <p>Submit by {when(s.closes)}</p>
+        {local&&<p className="rs-network">Local only. Use the host computer or an Android phone with USB port forwarding.</p>}
+      </div>
+    </div>
+    <div className="rs-controls rs-private row">
+      {s.status==='open' && <a className="ui-btn ui-soft" target="_blank" rel="noreferrer noopener" href={link}>Open study <ExternalLink size={16}/></a>}
+      <Button tone="ghost" onClick={copyLink}><Copy/> <span role="status">{copied||'Copy link'}</span></Button>
+      <details ref={reveal}><summary>Private link</summary>
+        <input aria-label="Private link" readOnly value={link} onFocus={e=>e.target.select()}/>
+      </details>
     </div>
   </article>
 }
-
-
-

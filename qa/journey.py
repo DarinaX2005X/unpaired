@@ -59,6 +59,11 @@ def button(page, name):
     return page.get_by_role("button", name=name, exact=True)
 
 
+def report_values(page, label):
+    header = page.get_by_role("rowheader", name=label, exact=True)
+    return page.get_by_role("row").filter(has=header).get_by_role("cell")
+
+
 def evidence(page, name):
     if (directory := os.getenv("QA_SCREENSHOTS")) and not (Path(directory) / f"{name}.png").exists():
         page.evaluate("document.fonts.ready")
@@ -198,8 +203,10 @@ def journey(browser, research, treasury):
 
     studio.reload()
     studio.get_by_role("link", name="Results", exact=True).click()
-    expect(studio.get_by_role("heading", name="Study results", exact=True)).to_be_visible()
-    expect(studio.get_by_role("heading", name="Participation & rewards", exact=True)).to_be_visible()
+    expect(studio.get_by_role("heading", name=re.compile("Did you find a shielded address"))).to_be_visible()
+    expect(studio.get_by_text(ANSWER, exact=True)).to_be_visible()
+    expect(report_values(studio, "Payments confirmed")).to_have_text(["1"])
+    expect(report_values(studio, "Memo phrases returned")).to_have_text(["1 / 1 (100%)"])
     evidence(studio, "results")
     report = download(studio, "Export report")
     assert report["study"]["id"] == policy
