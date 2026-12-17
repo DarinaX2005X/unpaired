@@ -6,7 +6,9 @@ An invited tester who gets stuck earns the same reward as someone who finishes t
 
 In a [supervised browser trial](docs/application-evidence.json), Unpaired paid **0.01 TAZ** on Zcash testnet. The receiving wallet decrypted the memo, and the app confirmed payment before accepting the phrase.
 
-[Try the local app](#4-installation) · [Five-minute walkthrough](#6-testing) · [How the separation works](docs/architecture.md) · [Testnet guide](docs/testnet.md)
+[Try the local app](#4-installation) · [Testing and walkthrough](#6-testing) · [Architecture](docs/architecture.md) · [Testnet guide](docs/testnet.md)
+
+Want to check what each side can see? The [one-command experiment](tools/verify/README.md) pays two testers in reverse order and checks both exports for leaks.
 
 ## 1. Team
 
@@ -73,6 +75,16 @@ Loopback links point to the device opening them. See [phone setup](docs/phone.md
 
 ## 6. Testing
 
+**Check the data separation.** After `npm ci`, run this from the repository root. It starts its own temporary sandbox, even if the app is already running.
+
+```sh
+node tools/verify/experiment.mjs
+```
+
+Two synthetic testers give opposite reviews and redeem in reverse order for equal simulated rewards. The experiment checks for duplicate claims and searches exports and database files for values that belong only on the other side. It also plants four leaks in copies of the exports to test the detector.
+
+Look for **4 of 4 caught** and **17 passed, 0 failed**. This checks specific values in one run. Other encodings, timing and identifying text can still reveal connections. See [what the experiment checks](tools/verify/README.md).
+
 **Five-minute walkthrough.** Use fictional data and keep each tab open.
 
 1. **Study archive.** Choose **New study → Wallet test**. Review **Questions**. Under **Rewards**, leave **Claims open** set to **Immediately**, enable **Offer an optional wallet memo test** and select **Publish study**.
@@ -84,7 +96,7 @@ Loopback links point to the device opening them. See [phone setup](docs/phone.md
 
 **Try recovery.** Use **Save file** on each pass before claiming, then on the receipt after claiming. In fresh tabs import the matching JSON at [conversation](http://127.0.0.1:4321/#pass), [ticket](http://127.0.0.1:4322/#claim) or [receipt](http://127.0.0.1:4322/#receipt). A spent ticket stays spent. The receipt still opens.
 
-**Compare releases.** From the study archive choose **Compare studies** and select both example payment previews. Compare the answers about memo privacy. These examples use synthetic responses.
+**Compare releases.** In the study archive select **Compare studies**. Use **Choose studies** if the selector is closed. Pick both example payment previews and switch between **Counts** and **Percentages** to see how the different group sizes affect the comparison. The responses are synthetic.
 
 Run the automated suite from another terminal.
 
@@ -98,6 +110,7 @@ Expect zero failures. Tests cover a published signature vector, tampering, compe
 
 - This is a supervised prototype. Anyone with local access to the sandbox can act as either operator. Testnet uses separate credentials. Both services share a process and host, with readable SQLite data. Trust the operator and client code.
 - The study, small groups, timing, assigned invitations or identifying text can expose a connection. A single invitation limits submissions per link. It cannot establish one person per response.
+- A workspace holds up to 500 studies including examples, each with up to 200 invitations. Each side can send 25 messages per conversation. An immediate repeat of the same message by the same author counts as a retry.
 - The submission tab temporarily holds both passes. Anyone holding a saved link can use it. Save each privately before closing the tab. There is no account recovery. Save or print invitation links before reloading Studio. If registration is uncertain, use **Retry registration** in that tab to reuse the same batch.
 - Study budgets are limits, with no escrow. The test client spends one funding note at a time and can require manual review after an interruption. No independent security audit or real-world user study has been completed.
 
