@@ -1,0 +1,112 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes, randomInt } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { blind, finish } from '../shared/tickets.mjs'
+import { start, configuration } from '../server/app.mjs'
+
+const secret = () => randomBytes(32).toString('base64url')
+const client = origin => async (verb, body = {}, expected = 200) => {
+  const response = await fetch(origin + '/api/' + verb, {
+    method: 'POST', headers: {origin, connection: 'close', 'Content-Type': 'application/json'}, body: JSON.stringify(body),
+  })
+  const data = await response.json()
+  assert.equal(response.status, expected, verb + ' returned ' + (data.code ?? response.status))
+  return data
+}
+
+test('testnet is explicit and requires different operator credentials', () => {
+  assert.equal(configuration({}).mode, 'sandbox')
+  assert.throws(() => configuration({UNPAIRED_MODE: 'mainnet'}))
+  const token = secret()
+  const env = {UNPAIRED_MODE: 'testnet', UNPAIRED_RESEARCH_TOKEN: token}
+  assert.throws(() => configuration(env))
+  assert.throws(() => configuration({...env, UNPAIRED_TREASURY_TOKEN: token}))
+  assert.equal(configuration({...env, UNPAIRED_TREASURY_TOKEN: secret()}).mode, 'testnet')
+})
+
+test('two-origin invitation, independent conversation, interruption and one redemption', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'unpaired-journey-'))
+  const env = {
+    UNPAIRED_DATA_DIR: dir,
+    UNPAIRED_RESEARCH_PORT: randomInt(15000, 25000),
+    UNPAIRED_TREASURY_PORT: randomInt(25000, 35000),
+  }
+  let app
+  t.after(async () => {
+    await app?.close()
+    rmSync(dir, {recursive: true, force: true})
+  })
+  app = await start(env)
+  const r = client(app.researchUrl)
+  const p = client(app.treasuryUrl)
+  assert.equal((await r('env')).role, 'research')
+  assert.equal((await p('env')).role, 'treasury')
+  await r('treasury', {}, 404)
+  await p('studies', {}, 404)
+  await assert.rejects(start(env), error => error.errcode === 5)
+
+  const original = await r('studies')
+  assert.equal(original.length, 2)
+  assert.ok(original.every(s => s.example && s.responses > 0))
+  assert.ok(original.some(s => s.status === 'closed'))
+  const {token} = await r('sampleInvite')
+  const session = await r('enter', {token})
+  const {id, publicKey} = session
+  assert.ok(session.memoTest && session.claimOpens === 0)
+  const key = await crypto.subtle.importKey('jwk', publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])
+  const {request, state} = await blind(key, id)
+  const returnKey = secret()
+  const answers = {audience: session.questions[0].options[2], clarity: '1', notes: 'The fee confused me.'}
+  const submission = {token, request, returnKey, answers}
+  const {reply} = await r('submit', submission)
+  assert.equal((await r('submit', {...submission, returnKey: secret()}, 409)).code, 'USED')
+  const {threads} = await r('results', {id})
+  const threadId = threads.find(thread => thread.answers.notes === answers.notes).id
+  await r('followup', {id, threadId, text: 'What did you expect?'})
+  await r('respond', {returnKey, text: 'A total including the fee.'})
+  await r('close', {id})
+
+  await app.close()
+  app = await start(env)
+  assert.equal((await r('studies')).length, original.length)
+  assert.equal((await r('conversation', {returnKey})).messages.length, 2)
+  assert.equal((await r('submit', submission)).reply, reply)
+  const pass = {policy: id, ticket: await finish(key, state, reply)}
+  assert.equal((await p('inspect', {pass})).reward, session.reward)
+  const receiptKey = secret()
+  const {address} = await p('demoWallet')
+  const claim = {pass, address, receiptKey}
+  await p('redeem', {...claim, address: 'mainnet'}, 422)
+  const payment = await p('redeem', claim)
+  assert.equal(payment.state, 'queued')
+  assert.deepEqual(await p('redeem', claim), payment)
+  assert.equal((await p('redeem', {...claim, receiptKey: secret()}, 409)).code, 'USED')
+  const ref = {id: payment.id}
+  assert.equal((await p('approve', ref)).state, 'submitted')
+  await p('demoWallet', {receiptKey}, 409)
+  assert.equal((await p('reconcile', ref)).state, 'confirmed')
+  const {memo} = await p('demoWallet', {receiptKey})
+  await p('acknowledge', {receiptKey, phrase: 'wrong'}, 422)
+  await p('acknowledge', {receiptKey, phrase: memo.split('Optional phrase: ')[1]})
+  assert.equal((await p('receipt', {receiptKey})).acknowledged, true)
+  const before = original.find(s => s.id === id)
+  const report = await r('report', {id})
+  assert.equal(report.study.stats.acknowledged, before.stats.acknowledged + 1)
+  const finance = await p('finance', {id})
+  assert.ok(!JSON.stringify(finance).includes(address))
+  const raw = name => readFileSync(join(dir, 'sandbox', name + '.sqlite'))
+  for (const value of [receiptKey, address, pass.ticket.message, payment.id]) {
+    assert.ok(!JSON.stringify(report).includes(value))
+    assert.ok(!raw('research').includes(value))
+  }
+  for (const value of [token, returnKey, answers.notes, threadId, request]) {
+    assert.ok(!JSON.stringify(finance).includes(value))
+    assert.ok(!raw('treasury').includes(value))
+    assert.ok(!raw('wallet').includes(value))
+  }
+  const next = await r('sampleInvite')
+  assert.notEqual((await r('enter', next)).id, id)
+})

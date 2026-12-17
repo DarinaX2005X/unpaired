@@ -1,0 +1,103 @@
+import { DatabaseSync } from 'node:sqlite'
+import { chmodSync, lstatSync, mkdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { once } from 'node:events'
+import { createServer } from './http.mjs'
+import { createResearch } from './research.mjs'
+import { createTreasury } from './treasury.mjs'
+import { createWallet } from './wallet.mjs'
+import { seedSandbox } from './seed.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+
+export function configuration(env = process.env) {
+  const mode = env.UNPAIRED_MODE ?? 'sandbox'
+  if (!['sandbox', 'testnet'].includes(mode)) throw Error('Expected sandbox or testnet.')
+  const live = mode === 'testnet'
+  const research = env.UNPAIRED_RESEARCH_TOKEN
+  const treasury = env.UNPAIRED_TREASURY_TOKEN
+  if (live && (research === treasury ||
+    ![research, treasury].every(token => typeof token === 'string' && /^[A-Za-z0-9_-]{32,256}$/.test(token)))) {
+    throw Error('Set distinct research and treasury operator tokens of 32 to 256 base64url characters.')
+  }
+  const researchPort = Number(env.UNPAIRED_RESEARCH_PORT ?? (live ? 4331 : 4321))
+  const treasuryPort = Number(env.UNPAIRED_TREASURY_PORT ?? (live ? 4332 : 4322))
+  if (researchPort === treasuryPort ||
+    ![researchPort, treasuryPort].every(p => Number.isInteger(p) && p >= 1024 && p <= 65535)) {
+    throw Error('Choose two distinct loopback ports between 1024 and 65535.')
+  }
+  const dir = resolve(env.UNPAIRED_DATA_DIR || join(root, 'data'), mode)
+  return {mode, dir, ports: {research: researchPort, treasury: treasuryPort}, tokens: {research, treasury}}
+}
+
+function secureDirectory(dir) {
+  mkdirSync(dir, {recursive: true, mode: 0o700})
+  if (!lstatSync(dir).isDirectory()) throw Error('Expected a local data directory.')
+  if (process.platform !== 'win32') return chmodSync(dir, 0o700)
+  const run = (bin, args) => execFileSync(join(process.env.SystemRoot, 'System32', bin), args,
+    {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8'})
+  const sid = run('whoami.exe', ['/user', '/fo', 'csv', '/nh']).match(/S-1-\d+(?:-\d+)+/)?.[0]
+  if (!sid) throw Error('Could not identify the operator.')
+  run('icacls.exe', [dir, '/inheritance:r', '/grant:r', '*' + sid + ':(OI)(CI)F'])
+}
+
+function evidence() {
+  try {
+    const {txid, height} = JSON.parse(readFileSync(join(root, 'docs/testnet-evidence.json'), 'utf8'))
+    if (typeof txid === 'string' && /^[0-9a-f]{64}$/i.test(txid) && Number.isSafeInteger(height) && height > 0)
+      return {txid, height}
+  } catch {}
+  throw Object.assign(Error('No public testnet receipt is available.'), {status: 404, code: 'NOT_FOUND'})
+}
+
+export async function start(env = process.env) {
+  const {mode, dir, ports, tokens} = configuration(env)
+  const researchUrl = 'http://127.0.0.1:' + ports.research
+  const treasuryUrl = 'http://127.0.0.1:' + ports.treasury
+  const databases = []
+  const servers = []
+  function open(name) {
+    const path = join(dir, name + '.sqlite')
+    const db = new DatabaseSync(path)
+    databases.push(db)
+    if (process.platform !== 'win32') chmodSync(path, 0o600)
+    return db
+  }
+  async function close() {
+    await Promise.all(servers.splice(0).map(server => new Promise(done => server.close(done))))
+    for (const db of databases.splice(0).reverse()) db.close()
+  }
+
+  try {
+    secureDirectory(dir)
+    // A separate SQLite lock survives for this process only. Take it before
+    // startup recovery can classify an in-flight transfer as interrupted.
+    open('instance').exec('BEGIN EXCLUSIVE')
+    const finance = open('treasury')
+    const wallet = createWallet(open('wallet'), mode, env)
+    const treasury = createTreasury(finance, wallet)
+    const research = createResearch(open('research'), {
+      publish: treasury._publish, close: treasury._close, stats: treasury._stats,
+    })
+    if (mode === 'sandbox') {
+      treasury.demoWallet = async body => Object.hasOwn(body, 'receiptKey')
+        ? wallet.inbox(await treasury.receipt(body)) : wallet.demoWallet(body)
+      research.sampleInvite = await seedSandbox(research, treasury)
+    }
+    for (const [role, handlers] of Object.entries({research, treasury})) {
+      const server = createServer({
+        mode, role, researchUrl, treasuryUrl, handlers: {...handlers, evidence},
+        adminToken: tokens[role], staticDir: join(root, 'dist'),
+      })
+      servers.push(server)
+      server.listen(ports[role], '127.0.0.1')
+      await once(server, 'listening')
+    }
+    return {mode, researchUrl, treasuryUrl, close}
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
