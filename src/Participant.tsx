@@ -88,8 +88,11 @@ function href(origin:string,route:string,key:string){
 function AddressRules(){
   return <p>To claim, use a testnet Unified Address (revision 0) starting with <b>utest1</b>. It must have just one Orchard receiver and no others. Only the operator’s local receiver profile works unless they enable other addresses.</p>
 }
+function Help({title,children}:{title:string;children:ReactNode}){
+  return <details className="up-help"><summary>{title}</summary><div className="stack">{children}</div></details>
+}
 function LinkSafety(){
-  return <p className="muted">Browser history, restored tabs and downloaded files can expose private links. Once you’ve saved them securely, clear those history entries, close the tabs and delete extra copies.</p>
+  return <p>Browser history, restored tabs and downloaded files can expose private links. Once you’ve saved them securely, clear those history entries, close the tabs and delete extra copies.</p>
 }
 function Keep({url,name}:{url:string;name:string}){
   const [state,setState]=useState('')
@@ -114,7 +117,7 @@ function Import({route}:{route:string}){
       location.hash=route+'/'+key
     } catch {setError('Use a '+name[route]+' from this site.')}
   }
-  return <div className="up-narrow stack"><h1>Open your {name[route]}</h1>
+  return <div className="up-narrow stack up-sheet up-box"><h1>Open your {name[route]}</h1>
     <label className="field">Private link<textarea autoComplete="off" spellCheck={false} value={value} onChange={e=>setValue(e.target.value)}/></label>
     {error && <Notice kind="error">{error}</Notice>}
     <Button disabled={!value.trim()} onClick={()=>open(value)}>Open <ArrowRight/></Button>
@@ -136,8 +139,8 @@ function Success({pair,env,clear}:{pair:Pair;env:Env;clear:()=>void}){
   const ticket=href(env.treasuryUrl,'claim',pair.ticket)
   const [confirm,setConfirm]=useState(false)
   return <div className="up-success stack">
-    <h1 tabIndex={-1} ref={el=>{if(el){window.scrollTo(0,0);el.focus()}}}>Your feedback is in.</h1>
-    <p>Save each link separately. Anyone with a link can use it. Lost links can’t be reissued.</p>
+    <h1 tabIndex={-1} ref={el=>{if(el){window.scrollTo(0,0);el.focus()}}}>Your passes</h1>
+    <p>Save each link separately. Anyone with a link can use it.</p>
     <div className="up-pair">
       <Paper blue title="Conversation pass">
         <p>Come back for private replies from the researcher. Follow-up is optional.</p>
@@ -150,9 +153,12 @@ function Success({pair,env,clear}:{pair:Pair;env:Env;clear:()=>void}){
         <Keep url={ticket} name="claim"/>
       </Paper>
     </div>
-    <p className="muted">Opening Treasury sends only your signed ticket. Waiting to claim can reduce timing clues. This tab keeps both links for recovery.</p>
-    <LinkSafety/>
-    {confirm?<div className="row">Saved both links? <Button tone="danger" onClick={clear}>Forget both links</Button><Button tone="soft" onClick={()=>setConfirm(false)}>Cancel</Button></div>:<button className="link" onClick={()=>setConfirm(true)}>Clear this tab’s recovery copy</button>}
+    <Help title="Link safety & recovery">
+      <p>Opening Treasury sends only your signed ticket. Waiting to claim can reduce timing clues.</p>
+      <p>This tab keeps both links for recovery. Save them before closing it. Lost links can’t be reissued.</p>
+      <LinkSafety/>
+      {confirm?<div className="row">Saved both links? <Button tone="danger" onClick={clear}>Forget both links</Button><Button tone="soft" onClick={()=>setConfirm(false)}>Cancel</Button></div>:<button className="link" onClick={()=>setConfirm(true)}>Clear this tab’s recovery copy</button>}
+    </Help>
   </div>
 }
 function Join({token,env}:{token:string;env:Env}){
@@ -180,7 +186,7 @@ function Join({token,env}:{token:string;env:Env}){
     })
   }
   if(saved && 'ticket' in saved) return <Success pair={saved} env={env} clear={()=>{sessionStorage.removeItem(key);location.replace('#pass')}}/>
-  if(saved && 'request' in saved) return <div className="up-narrow stack" role="status">
+  if(saved && 'request' in saved) return <div className="up-narrow stack up-sheet up-box" role="status">
     <h1>{action.busy?'Preparing your passes…':'Finish your submission'}</h1>
     <p>{action.busy?'Keep this tab open until you’ve saved both links.':'This tab holds your original request. Retry to recover both passes without sending a second response.'}</p>
     {action.alert}<Button busy={action.busy} onClick={()=>submit(saved)}>Resume submission</Button>
@@ -205,28 +211,30 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
   const sandbox=env.mode==='sandbox'
   const reward=<Paper title="Reward ticket">
     <strong className="up-sum">{money(s.reward)}</strong>
-    {sandbox?<p>Simulated payout in the sandbox.</p>:<p>Testnet funds have no cash value.</p>}
+    {sandbox?<p>Simulated payout</p>:<p>Testnet funds have no cash value.</p>}
     <p>{s.claimOpens>0?'Claims open '+when(s.claimOpens)+'. ':''}Claim by {when(s.claimExpires)}.</p>
   </Paper>
-  if(!started) return <div className="up-layout">
+  if(!started) return <div className="up-layout up-entry">
     <div className="stack">
       <h1>{s.title}</h1>
       <p className="up-prose">{s.intro}</p>
-      <p><b>{s.questions.length} {s.questions.length===1?'question':'questions'}</b> · Submit by {when(s.closes)}</p>
-      <p>Every completed response earns the same ticket, including critical feedback. Stop any time before submitting. Replies{s.memoTest?' and the payment memo exercise are':' are'} optional.</p>
-      <p className="muted">Researchers see your answers and private replies. Treasury sees your payout details. Your browser hides the ticket number during signing, but timing and a small group can still give clues. Leave identifying details out.</p>
+      <div className="up-window"><b>{s.questions.length} {s.questions.length===1?'question':'questions'}</b><span>Submit by {when(s.closes)}</span></div>
+      <p>All feedback earns the same reward. You can stop before submitting. Replies{s.memoTest?' and the memo exercise are':' are'} optional.</p>
+      <p>Researchers see your answers and replies. Treasury sees your payment details.</p>
       {!sandbox&&<AddressRules/>}
-      <div><Button onClick={()=>{begin(true);window.scrollTo(0,0)}}>Start study <ArrowRight/></Button></div>
+      <Help title="How private is my feedback?"><p>Your browser hides the ticket number during signing. Timing and small groups can still give clues. Avoid identifying details and consider claiming later.</p></Help>
     </div>
     {reward}
+    <div className="up-start"><Button onClick={()=>{begin(true);window.scrollTo(0,0)}}>Start study <ArrowRight/></Button></div>
   </div>
   return <div className="up-layout up-form">
     <aside className="stack">
       <h1>{s.title}</h1>
-      <div className="up-task"><h2>Your task</h2><p className="up-prose">{s.task}</p></div>
-      <p className="muted">Submit once to earn {money(s.reward)} {sandbox?'in the sandbox':'on testnet'}. Any rating counts.</p>
+      <div className="up-task"><h2>Your task</h2><p className="up-prose">{s.task}</p>
+        <div className="up-task-pay"><TicketIcon size={21}/> {money(s.reward)} {sandbox?'simulated':'on testnet'} on submission</div>
+      </div>
     </aside>
-    <form className="panel up-box" onSubmit={e=>{
+    <form className="up-sheet up-box up-questions" onSubmit={e=>{
       e.preventDefault()
       const missing=s.questions.find(q=>q.required&&!answers[q.id]?.trim())
       if(missing){
@@ -245,7 +253,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
         const change=(value:string)=>{set({...answers,[q.id]:value}); if(invalid===q.id)flag('')}
         const rating=q.type==='rating'
         return <fieldset key={q.id} tabIndex={-1} id={'up-field-'+q.id} disabled={action.busy}>
-          <legend>{i+1}. {q.prompt} {!q.required && <small className="muted">(optional)</small>}</legend>
+          <legend><span>{i+1}.</span> {q.prompt} {!q.required && <small>(optional)</small>}</legend>
           {q.type==='text'?<textarea aria-label={q.prompt} rows={3} maxLength={3000} value={answers[q.id]??''} onChange={e=>change(e.target.value)}/>:<>
             <div className={rating?'up-rating':'up-options'}>
               {(rating?['1','2','3','4','5']:q.options)?.map(v=><label key={v}>
@@ -257,7 +265,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
           {invalid===q.id && <p role="alert">Please answer this question.</p>}
         </fieldset>
       })}
-      <p className="muted">Keep personal details out. Once submitted, your answers are final.</p>
+      <p>Leave out personal details. Your answers are final once submitted.</p>
       {action.alert}
       {blocked && <Notice kind="error">Allow session storage for recovery before submitting. Nothing was sent.</Notice>}
       <Button type="submit" busy={action.busy}>Submit feedback <ArrowRight/></Button>
@@ -273,11 +281,11 @@ function Conversation({returnKey,env}:{returnKey:string;env:Env}){
   return <div className="up-layout up-form">
     <Paper blue title="Conversation pass">
       <h3>{chat.title}</h3>
-      <p>Anyone with this link can read and reply. Keep saved files private and remove this page from your history after use.</p>
+      <p>Anyone with this link can read and reply. Save it privately.</p>
       <Keep url={href(env.researchUrl,'pass',returnKey)} name="pass"/>
     </Paper>
-    <section className="up-box panel">
-      <div className="between"><h2>Private replies</h2><button className="link" onClick={query.refresh}>Refresh</button></div>
+    <section className="up-box up-sheet up-thread">
+      <div className="between"><h1>Private replies</h1><button className="link" onClick={query.refresh}>Refresh</button></div>
       {query.alert}
       {!chat.messages.length && <p>No messages yet. Leave a note or return later with your pass.</p>}
       <div className="up-chat" aria-live="polite">{chat.messages.map((m,i)=><div className={'up-'+m.from} key={i}><b>{m.from==='participant'?'You':'Researcher'}</b><p className="up-prose">{m.text}</p></div>)}</div>
@@ -287,6 +295,7 @@ function Conversation({returnKey,env}:{returnKey:string;env:Env}){
         query.update(await api<Chat>('respond',{returnKey,text:text.trim()}))
         set('')
       })}>Send message <Send/></Button>
+      <Help title="Keep replies private"><LinkSafety/></Help>
     </section>
   </div>
 }
@@ -319,7 +328,7 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
     const timer=setTimeout(()=>time(Date.now()),Math.min(30000,(now<s.claimOpens?s.claimOpens:s.claimExpires)-now+1))
     return ()=>clearTimeout(timer)
   },[s,now,hold])
-  if(!s) return <div className="up-narrow stack"><h1>Reward ticket</h1>{alert}<a className="link" href="#receipt">Open a saved receipt</a></div>
+  if(!s) return <div className="up-narrow stack up-sheet up-box"><h1>Reward ticket</h1>{alert}<a className="link" href="#receipt">Open a saved receipt</a></div>
   const locked=now<s.claimOpens || now>=s.claimExpires
   return <div className="up-layout up-form">
     <Paper title="Reward ticket">
@@ -327,7 +336,7 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
       <h3>{s.title}</h3>
       <p>{sandbox?'Simulated payment':'Zcash testnet'} · Claim by {when(s.claimExpires)}</p>
     </Paper>
-    <div className="panel up-box">
+    <div className="up-sheet up-box up-claim">
       <h1>{hold?'Resume claim':locked?'Claim window':review?'Check destination':'Claim your reward'}</h1>
       {locked&&!hold?<p>{now<s.claimOpens?'Claims open '+when(s.claimOpens)+'. Keep your ticket until then.':'The deadline to claim has passed.'}</p>:<>
         <p>{hold?'Retry the original request to recover your receipt. This won’t create another payment.':review?'This uses your ticket once. You can’t change the destination after claiming.':'Only Treasury receives your address. Your feedback and conversation pass stay with Research.'}</p>
@@ -335,7 +344,7 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
           {sandbox&&<Button tone="soft" busy={action.busy} onClick={()=>action.act(async()=>set((await api<{address:string}>('demoWallet')).address))}><Wallet/>Use a simulated wallet</Button>}
           {!sandbox&&<AddressRules/>}
           <label className="field">{sandbox?'Sandbox destination':'Shielded testnet address'}<textarea autoComplete="off" spellCheck={false} rows={3} maxLength={2048} value={address} onChange={e=>set(e.target.value)}/></label>
-          {!sandbox&&<p className="muted">Never enter a seed phrase or private key.</p>}
+          {!sandbox&&<p>Never enter a seed phrase or private key.</p>}
         </>}
         {action.alert}
         {blocked&&<Notice kind="error">Enable session storage to keep your receipt recoverable. No request was sent.</Notice>}
@@ -390,12 +399,12 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
     <Paper title="Payment receipt">
       <strong className="up-sum">{money(p.amount)}</strong>
       <h3>{p.title}</h3>
-      <p>{sandbox?'Simulated funds':'Zcash testnet'} · Anyone with this link can check payment details. Keep saved files private and clear this page from your history.</p>
+      <p>{sandbox?'Simulated funds':'Zcash testnet'} · Keep this link private. Anyone with it can see payment details.</p>
       <Keep url={href(env.treasuryUrl,'receipt',receiptKey)} name="receipt"/>
     </Paper>
     <div className="stack">
-      <section className="panel up-box">
-        <div className="between"><h1>{labels[p.state]}</h1>{done?<Check/>:<Clock3/>}</div>
+      <section className="up-sheet up-box up-record">
+        <div className={'up-state '+(done?'up-paid':'')} role="status">{done?<Check/>:<Clock3/>}<h1>{labels[p.state]}</h1></div>
         {query.alert}
         {p.issue&&<Notice kind="error">{p.issue}</Notice>}
         {p.state==='queued'&&<p>Your ticket was accepted. Treasury will review your payment. Save the receipt to return later.</p>}
@@ -409,9 +418,9 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
           {sandbox && !done && <a className="link" href="#treasury" target="_blank" rel="noreferrer noopener">Sandbox operator <ArrowUpRight size={15}/></a>}
         </div>
       </section>
-      {done&&p.memoTest&&(p.acknowledged?<Notice kind="success">Phrase confirmed. Thank you for testing the memo.</Notice>:<section className="panel up-box">
+      {done&&p.memoTest&&(p.acknowledged?<Notice kind="success">Phrase confirmed. Thank you for testing the memo.</Notice>:<section className="up-sheet up-box up-phrase">
         <h2>Did you find the memo?</h2>
-        <p>Optional · Open this payment in your wallet and enter its memo phrase. This helps measure memo discovery. You’ve already been paid.</p>
+        <p>You’ve already been paid. If you’d like to help test memos, find the phrase in this payment and enter it below.</p>
         {sandbox && (inbox?<div className="up-task"><b>Simulated wallet inbox</b><p className="up-prose">{inbox}</p></div>:<Button busy={action.busy} tone="soft" onClick={()=>action.act(async()=>{
           const {memo}=await api<{memo:string|null}>('demoWallet',{receiptKey})
           if(!memo)throw new AppError('The simulated memo isn’t available yet. Try again shortly.','WAIT')
@@ -423,6 +432,7 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
           query.update(await api<Payment>('acknowledge',{receiptKey,phrase:phrase.trim()}))
         })}>Confirm phrase</Button>
       </section>)}
+      <Help title="Keep your receipt private"><LinkSafety/></Help>
     </div>
   </div>
 }
