@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createResearch } from '../server/research.mjs'
+import { createTreasury } from '../server/treasury.mjs'
 import { invitationHash } from '../shared/invitations.mjs'
 import { blind, finish, verify } from '../shared/tickets.mjs'
 
@@ -153,3 +154,126 @@ test('competing requests release one signature, and close blocks a pending new s
   assert.equal((await r.studies({}))[0].responses,1)
 })
 
+
+test('concurrent studies stay separate and every count matches its rows', async t => {
+  const dbs = [new DatabaseSync(':memory:'),new DatabaseSync(':memory:')]
+  t.after(() => dbs.forEach(db => db.close()))
+  const wallet = {mode:'sandbox',validate:async a => a.startsWith('shielded-'),balance:async () => 1e9,
+    send:async ({id}) => ({txid:'t' + id}),lookup:async ({id}) => ({state:'confirmed',txid:'t' + id,height:5})}
+  const treasury = createTreasury(dbs[1],wallet)
+  const r = createResearch(dbs[0],{publish:treasury._publish,close:treasury._close,stats:treasury._stats})
+  const studies = {}
+  const tokens = {}
+  for (const [name,capacity,invited] of [['A',3,3],['B',2,2],['C',2,0],['D',1,1]]) {
+    studies[name] = (await r.publish({setup:{...setup,title:'Study ' + name,capacity,claimOpens:0}})).id
+    tokens[name] = Array.from({length:invited},secret)
+    if (invited) await r.invite({id:studies[name],hashes:await Promise.all(tokens[name].map(invitationHash))})
+  }
+  async function respond(name,i,note) {
+    const id = studies[name]
+    const pub = await crypto.subtle.importKey('jwk',(await r.enter({token:tokens[name][i]})).publicKey,
+      {name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
+    const {request,state} = await blind(pub,id)
+    const body = {token:tokens[name][i],returnKey:secret(),request,answers:{score:'3',found:'Yes',note}}
+    return {body,finish:async reply => ({policy:id,ticket:await finish(pub,state,reply)})}
+  }
+  const entries = await Promise.all([respond('A',0,'a0'),respond('A',1,'a1'),respond('B',0,'b0'),respond('B',1,'b1'),
+    respond('A',0,'a0 again')])
+  // All five arrive at once. The duplicate use of one invitation is the only one refused.
+  const outcomes = await Promise.allSettled(entries.map(e => r.submit(e.body)))
+  assert.deepEqual(outcomes.map(o => o.status === 'fulfilled' ? 'ok' : o.reason.code).sort(),['USED','ok','ok','ok','ok'])
+  const winner = outcomes[0].status === 'fulfilled' ? 0 : 4
+  const pass = async i => entries[i].finish(outcomes[i].value.reply)
+  const passes = {a0:await pass(winner),a1:await pass(1),b0:await pass(2),b1:await pass(3)}
+
+  const thread = async (name,note) => (await r.results({id:studies[name]})).threads.find(x => x.answers.note.startsWith(note)).id
+  const a0 = await thread('A','a0')
+  await r.followup({id:studies.A,threadId:a0,text:'Why?'})
+  await r.followup({id:studies.B,threadId:await thread('B','b1'),text:'Why?'})
+  // Identifiers from one study never reach another.
+  await assert.rejects(r.followup({id:studies.B,threadId:a0,text:'Cross'}),{code:'NOT_FOUND'})
+  await assert.rejects(r.invite({id:studies.B,hashes:[await invitationHash(tokens.A[2])]}),{code:'CONFLICT'})
+  await assert.rejects(treasury.inspect({pass:{...passes.a1,policy:studies.B}}),{code:'INVALID_TICKET'})
+  await r.close({id:studies.B})
+
+  const pay = async (p,settle) => {
+    const {id} = await treasury.redeem({pass:p,address:'shielded-x',receiptKey:secret()})
+    if (settle) { await treasury.approve({id}); await treasury.reconcile({id}) }
+  }
+  await pay(passes.a0,false)
+  await pay(passes.b0,false)
+  await pay(passes.b1,true)
+
+  const rows = (sql,id) => dbs[0].prepare(sql).get(id).n
+  const payments = id => dbs[1].prepare("SELECT count(*) AS n, count(*) FILTER (WHERE state='confirmed') AS c FROM payments WHERE policy=?").get(id)
+  const all = await r.studies({})
+  assert.equal(all.length,4)
+  for (const s of all) {
+    const {threads} = await r.results({id:s.id})
+    const {answers,study} = await r.report({id:s.id})
+    assert.equal(s.invited,rows('SELECT count(*) AS n FROM invitations WHERE study=?',s.id))
+    assert.equal(s.responses,rows('SELECT count(*) AS n FROM threads t JOIN invitations i ON i.tokenHash=t.invitation WHERE i.study=?',s.id))
+    assert.equal(threads.length,s.responses)
+    assert.equal(answers.length,s.responses)
+    assert.deepEqual(study,s)
+    assert.equal(s.stats.claimed,payments(s.id).n)
+    assert.equal(s.stats.confirmed,payments(s.id).c)
+    // Every denominator a report can use is ordered: paid within claimed within responded within invited.
+    assert.ok(s.stats.acknowledged <= s.stats.confirmed && s.stats.confirmed <= s.stats.submitted &&
+      s.stats.submitted <= s.stats.claimed && s.stats.claimed <= s.responses &&
+      s.responses <= s.invited && s.invited <= s.capacity)
+    // Answers belong to their own study only.
+    const prefix = s.title.slice(-1).toLowerCase()
+    assert.ok(answers.every(a => a.note.startsWith(prefix)))
+  }
+  const by = name => all.find(s => s.id === studies[name])
+  const summary = name => [by(name).invited,by(name).responses,by(name).stats.claimed,by(name).stats.confirmed,by(name).status]
+  assert.deepEqual(summary('A'),[3,2,1,0,'open'])
+  assert.deepEqual(summary('B'),[2,2,2,1,'closed'])
+  // A study with no invitations or responses reports zeros, never a missing or fractional value.
+  assert.deepEqual(summary('C'),[0,0,0,0,'open'])
+  assert.deepEqual((await r.report({id:studies.C})).answers,[])
+  assert.deepEqual(summary('D'),[1,0,0,0,'open'])
+  const total = all.reduce((n,s) => n + s.responses,0)
+  assert.equal(total,dbs[0].prepare('SELECT count(*) AS n FROM threads').get().n)
+  assert.equal(all.reduce((n,s) => n + s.stats.claimed,0),dbs[1].prepare('SELECT count(*) AS n FROM payments').get().n)
+  assert.equal(dbs[0].prepare('SELECT count(*) AS n FROM messages').get().n,2)
+})
+
+test('enrollment ends exactly at the deadline, and clock changes cannot undo an explicit close', async t => {
+  const {r} = fixture(t)
+  const {id} = await r.publish({setup:{...setup,capacity:4}})
+  const tokens = [secret(),secret(),secret()]
+  const batch = await Promise.all(tokens.map(invitationHash))
+  await r.invite({id,hashes:batch})
+  const session = await r.enter({token:tokens[0]})
+  const pub = await crypto.subtle.importKey('jwk',session.publicKey,{name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
+  const submission = {token:tokens[0],returnKey:secret(),request:(await blind(pub,id)).request,answers:{score:'4',found:'Yes'}}
+  const {reply} = await r.submit(submission)
+  const late = {token:tokens[1],returnKey:secret(),request:(await blind(pub,id)).request,answers:{score:'2',found:'No'}}
+
+  t.mock.timers.enable({apis:['Date'],now:closes - 1})
+  assert.equal((await r.enter({token:tokens[1]})).id,id)
+  assert.equal((await r.studies({}))[0].status,'open')
+  // At the deadline itself enrollment has ended.
+  t.mock.timers.setTime(closes)
+  assert.equal((await r.studies({}))[0].status,'closed')
+  await assert.rejects(r.enter({token:tokens[1]}),{code:'CLOSED'})
+  await assert.rejects(r.submit(late),{code:'CLOSED'})
+  await assert.rejects(r.invite({id,hashes:[await invitationHash(secret())]}),{code:'CLOSED'})
+  await assert.rejects(r.publish({setup:{...setup,closes}}),{code:'WINDOW'})
+  // A batch acknowledged before the deadline can still be retried, and earlier submissions replay.
+  assert.deepEqual(await r.invite({id,hashes:batch}),{invited:3})
+  assert.equal((await r.submit(submission)).reply,reply)
+  // Known limit: the deadline follows the server clock, so a clock moved back before it reopens enrollment.
+  t.mock.timers.setTime(closes - 1)
+  assert.equal((await r.enter({token:tokens[1]})).id,id)
+  // An explicit close is stored and holds whatever the clock does next.
+  await r.close({id})
+  for (const now of [closes - 3600000,closes + 1,closes - 1]) {
+    t.mock.timers.setTime(now)
+    assert.equal((await r.studies({}))[0].status,'closed')
+    await assert.rejects(r.submit(late),{code:'CLOSED'})
+  }
+  assert.equal((await r.studies({}))[0].responses,1)
+})
