@@ -54,7 +54,8 @@ test('finishing rejects a reply from another key or a corrupted reply and state'
   const {request,state} = await blind(publicKey,'one')
   const reply = await sign(privateKey,request)
   const flip = text => (text[0] === 'A' ? 'B' : 'A') + text.slice(1)
-  await assert.rejects(finish(publicKey,state,await sign(other.privateKey,request)))
+  // A blinded request can exceed the other key's modulus, so either signing or finishing must refuse.
+  await assert.rejects(sign(other.privateKey,request).then(foreign => finish(publicKey,state,foreign)))
   await assert.rejects(finish(publicKey,state,flip(reply)))
   await assert.rejects(finish(publicKey,{...state,inverse:flip(state.inverse)},reply))
   await assert.rejects(finish(publicKey,{...state,message:flip(state.message)},reply))
