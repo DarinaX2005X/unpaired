@@ -3,15 +3,26 @@ import { isAbsolute, join } from 'node:path'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 
+// The memo is optional and mirrors the native signer: well-formed UTF-8 text of at most
+// 512 bytes, without trailing NUL padding. An absent memo means the no-memo marker.
+const memo = z.string()
+  .refine(s => s.isWellFormed() && Buffer.byteLength(s) <= 512 && !s.endsWith('\0'))
+  .default('')
 const request = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,96}$/),
   amount: z.int().min(10000).max(100000000),
   address: z.string().regex(/^[!-~]{1,2048}$/),
-  memo: z.string().refine(s => Buffer.byteLength(s) <= 512)
+  memo
 })
 const review = () => ({state: 'review'})
 function retry() {
   throw Object.assign(Error('Payment did not start.'), {safeToRetry: true})
+}
+// Rejected details never reach the database or the signer, so nothing was sent.
+function details(input) {
+  const result = request.safeParse(input)
+  if (!result.success) throw Object.assign(Error('Check the payment details.'), {safeToRetry: true})
+  return result.data
 }
 function forbidden() {
   throw Object.assign(Error('The demo wallet is available only in the sandbox.'), {status: 403, code: 'SANDBOX_ONLY'})
@@ -65,7 +76,7 @@ function sandbox(db, secret) {
       return {address: row.address, memo: row.memo || null}
     },
     async send(input) {
-      const p = request.parse(input)
+      const p = details(input)
       db.exec('BEGIN IMMEDIATE')
       try {
         const row = find(p.id)
@@ -84,7 +95,9 @@ function sandbox(db, secret) {
       }
     },
     async lookup(input) {
-      const p = request.parse(input)
+      const parsed = request.safeParse(input)
+      if (!parsed.success) return review()
+      const p = parsed.data
       const row = find(p.id)
       if (!row && input.txid == null) return {state:'failed'}
       if (!matches(row,p) || (input.txid != null && row.txid !== input.txid)) return review()
@@ -179,7 +192,7 @@ function testnet(db, secret, env) {
       } catch { return null }
     },
     async send(input, beforeBroadcast) {
-      const p = request.parse(input)
+      const p = details(input)
       const fingerprint = stamp(p)
       const row = find(p.id)
       if (row) {
@@ -198,26 +211,54 @@ function testnet(db, secret, env) {
       db.prepare('INSERT INTO spends (id,stamp,source) VALUES (?,?,?)').run(p.id,fingerprint,txid)
       // A crash between the reservation and the marker change stays in review.
       // Both durable writes must finish before handing off to the signer.
-      beforeBroadcast?.()
+      try {
+        beforeBroadcast?.()
+      } catch {
+        // The signer was never invoked, so this exact reservation can be released.
+        db.prepare('DELETE FROM spends WHERE id=? AND stamp=? AND source=? AND txid IS NULL')
+          .run(p.id,fingerprint,txid)
+        retry()
+      }
       const result = spend.parse(await cli(dir,'send',{txid,address:p.address,zats:p.amount,memo:p.memo}))
       if (result.status !== 'submitted') throw Error('Check broadcast status.')
       remember(p.id,result.txid)
       return {txid:result.txid}
     },
     async lookup(input) {
-      const p = request.parse(input)
+      // Malformed details cannot prove anything about the chain, so they stay in review.
+      const parsed = request.safeParse(input)
+      if (!parsed.success) return review()
+      const p = parsed.data
       const row = find(p.id)
       if (!row || row.stamp !== stamp(p) || (input.txid != null && input.txid !== row.txid)) return review()
       if (row.height) return {state:'confirmed',txid:row.txid,height:row.height}
+      // A stored txid exists only after the service acknowledged the broadcast.
       let txid = row.txid
+      let acknowledged = txid !== null
+      let result
       try {
         if (!txid) {
           const saved = await cli(dir,'reconcile',{txid:row.source,address:p.address,zats:p.amount,memo:p.memo})
           txid = spend.parse(saved).txid
-          if (saved.status === 'submitted') remember(p.id,txid)
+          if (saved.status === 'submitted') {
+            remember(p.id,txid)
+            acknowledged = true
+          }
         }
-        const result = mined.parse(await cli(dir,'lookup',{txid}))
-        if (result.txid !== txid) return review()
+      } catch {
+        return review()
+      }
+      try {
+        result = mined.safeParse(await cli(dir,'lookup',{txid}))
+      } catch {
+        // The CLI cannot report a pending transaction separately from an unreachable service.
+        // Either way an acknowledged broadcast remains submitted; anything else needs review.
+        return acknowledged ? {state:'submitted',txid} : review()
+      }
+      // A reply that parses but disagrees is an anomaly, never progress.
+      if (!result.success || result.data.txid !== txid) return review()
+      result = result.data
+      try {
         remember(p.id,txid)
         db.prepare('UPDATE spends SET height=? WHERE id=?').run(result.height,p.id)
         return {state:'confirmed',txid,height:result.height}
