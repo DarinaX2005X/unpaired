@@ -1,9 +1,10 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {ArrowRight, ArrowUpRight, Check, Copy, Download, MessagesSquare, Ticket as TicketIcon, Wallet, RefreshCw, Inbox, Send, Clock3} from 'lucide-react'
-import type {Answers, Env, Message, Pass, Payment, Policy, Session} from '../shared/types'
+import {ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Download, Coins, Wallet, RefreshCw, Inbox, Clock3} from 'lucide-react'
+import type {Answers, Env, Message, Pass, Payment, Policy, Session, Setup} from '../shared/types'
+import {Crest} from './Field'
 import {blind, finish} from '../shared/tickets.mjs'
 import {prepareAnswers,editableDraft} from './submission.mjs'
-import {api, AppError, Button, Notice, copy, money, when, secret, saveJSON} from './ui'
+import {api, AppError, Button, Notice, Reply, copy, money, when, secret, saveJSON} from './ui'
 import './participant.css'
 
 type Props = {env:Env;parts:string[]}
@@ -128,30 +129,33 @@ function Import({route}:{route:string}){
     }}/></label>
   </div>
 }
-function Paper({blue,title,children}:{blue?:boolean;title:string;children:ReactNode}){
-  return <section className={'up-paper '+(blue?'up-blue':'up-gold')}>
-    <div className="up-stub">{blue?<MessagesSquare/>:<TicketIcon/>}<h2>{title}</h2></div>
-    <div className="up-paper-body">{children}</div>
+function Credential({blue,title,children}:{blue?:boolean;title:string;children:ReactNode}){
+  return <section className={'up-credential '+(blue?'up-blue':'up-gold')}>
+    <Crest gold={!blue}/>
+    <h2>{title}</h2>
+    {children}
   </section>
 }
 function Success({pair,env,clear}:{pair:Pair;env:Env;clear:()=>void}){
   const pass=href(env.researchUrl,'pass',pair.returnKey)
   const ticket=href(env.treasuryUrl,'claim',pair.ticket)
   const [confirm,setConfirm]=useState(false)
+  const title=useRef<HTMLHeadingElement>(null)
+  useEffect(()=>{window.scrollTo(0,0);title.current?.focus({preventScroll:true})},[])
   return <div className="up-success stack">
-    <h1 tabIndex={-1} ref={el=>{if(el){window.scrollTo(0,0);el.focus()}}}>Your passes</h1>
-    <p>Save each link separately. Anyone with a link can use it.</p>
+    <h1 tabIndex={-1} ref={title}>Your passes</h1>
+    <p>Your answers are in. Save each link separately before you close this tab. Anyone with a link can use it.</p>
     <div className="up-pair">
-      <Paper blue title="Conversation pass">
-        <p>Come back for private replies from the researcher. Follow-up is optional.</p>
+      <Credential blue title="Conversation pass">
+        <p>Return for private replies. You can collect your reward without answering.</p>
         <a className="up-go" href={pass} target="_blank" rel="noopener noreferrer">Open conversation <ArrowUpRight/></a>
         <Keep url={pass} name="pass"/>
-      </Paper>
-      <Paper title="Reward ticket">
+      </Credential>
+      <Credential title="Reward ticket">
         <p><b>{money(pair.reward)}</b> {env.mode==='sandbox'?'simulated':'on testnet'} · Claim once by {when(pair.expires)}.</p>
         <a className="up-go" href={ticket} target="_blank" rel="noopener noreferrer">Open in Treasury <ArrowUpRight/></a>
         <Keep url={ticket} name="claim"/>
-      </Paper>
+      </Credential>
     </div>
     <Help title="Link safety & recovery">
       <p>Opening Treasury sends only your signed ticket. Waiting to claim can reduce timing clues.</p>
@@ -204,72 +208,93 @@ function importKey(jwk:JsonWebKey){
 function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pending)=>void;blocked:boolean;draft?:Draft}){
   const {data:s,alert}=useRead(()=>api<Session>('enter',{token}))
   const action=useAction()
-  const [answers,set]=useState<Answers>(draft?.draft??{})
-  const [started,begin]=useState(!!draft)
-  const [invalid,flag]=useState('')
   if(!s) return <div className="up-narrow">{alert}</div>
-  const sandbox=env.mode==='sandbox'
-  const reward=<Paper title="Reward ticket">
-    <strong className="up-sum">{money(s.reward)}</strong>
-    {sandbox?<p>Simulated payout</p>:<p>Testnet funds have no cash value.</p>}
-    <p>{s.claimOpens>0?'Claims open '+when(s.claimOpens)+'. ':''}Claim by {when(s.claimExpires)}.</p>
-  </Paper>
-  if(!started) return <div className="up-layout up-entry">
-    <div className="stack">
-      <h1>{s.title}</h1>
-      <p className="up-prose">{s.intro}</p>
-      <div className="up-window"><b>{s.questions.length} {s.questions.length===1?'question':'questions'}</b><span>Submit by {when(s.closes)}</span></div>
-      <p>All feedback earns the same reward. You can stop before submitting. Replies{s.memoTest?' and the memo exercise are':' are'} optional.</p>
-      <p>Researchers see your answers and replies. Treasury sees your payment details.</p>
-      {!sandbox&&<AddressRules/>}
-      <Help title="How private is my feedback?"><p>Your browser hides the ticket number during signing. Timing and small groups can still give clues. Avoid identifying details and consider claiming later.</p></Help>
-    </div>
-    {reward}
-    <div className="up-start"><Button onClick={()=>{begin(true);window.scrollTo(0,0)}}>Start study <ArrowRight/></Button></div>
+  return <Questionnaire study={s} env={env} draft={draft} busy={action.busy}
+    feedback={<>{action.alert}{blocked&&<Notice kind="error">Allow session storage for recovery before submitting. Nothing was sent.</Notice>}</>}
+    finish={answers=>action.act(async()=>{
+      const {request,state}=await blind(await importKey(s.publicKey),s.id)
+      start({answers:prepareAnswers(answers),request,state,returnKey:secret(),publicKey:s.publicKey,reward:s.reward,expires:s.claimExpires})
+    })}/>
+}
+
+// The preview shares the participant controls, but never reads an invitation,
+// generates a ticket, or writes answers to storage.
+export function StudyPreview({setup,env,close}:{setup:Setup;env:Env;close:()=>void}){
+  return <div className="up-main up-preview">
+    <Questionnaire study={setup} env={env} preview close={close}/>
   </div>
-  return <div className="up-layout up-form">
-    <aside className="stack">
-      <h1>{s.title}</h1>
-      <div className="up-task"><p className="up-prose">{s.task}</p>
-        <div className="up-task-pay"><TicketIcon size={21}/> {money(s.reward)} {sandbox?'simulated':'on testnet'} on submission</div>
+}
+
+type QuestionnaireProps={study:Setup;env:Env}&(
+  | {preview:true;close:()=>void}
+  | {preview?:false;draft?:Draft;busy:boolean;feedback:ReactNode;finish:(answers:Answers)=>void}
+)
+function Questionnaire(props:QuestionnaireProps){
+  const {study:s,env}=props
+  const draft=props.preview?undefined:props.draft
+  const busy=!props.preview&&props.busy
+  const [answers,set]=useState<Answers>(draft?.draft??{})
+  const [index,go]=useState(draft?0:-1)
+  const heading=useRef<HTMLHeadingElement>(null)
+  useEffect(()=>{
+    window.scrollTo(0,0)
+    heading.current?.focus({preventScroll:true})
+  },[index])
+  const sandbox=env.mode==='sandbox'
+  const q=s.questions[index]
+  const last=index===s.questions.length-1
+  const missing=q?.required&&!answers[q.id]?.trim()
+  const change=(value:string)=>set(current=>({...current,[q.id]:value}))
+  const reward=<span className="up-benefit"><Coins size={19}/>{money(s.reward)} {sandbox?'· simulated':'· testnet'}</span>
+  return <div className="up-survey">
+    {props.preview&&<div className="between up-preview-bar">
+      <button className="link" onClick={props.close}><ArrowLeft size={17}/>Back to editor</button>
+      <span>Preview only · No answers saved</span>
+    </div>}
+    {!q?<div className="up-entry">
+      <div className="up-window">
+        <span>{s.questions.length} {s.questions.length===1?'question':'questions'} · Submit by {when(s.closes)}</span>
+        {reward}
       </div>
-    </aside>
-    <form className="up-sheet up-box up-questions" onSubmit={e=>{
+      <h1 ref={heading} tabIndex={-1}>{s.title}</h1>
+      <p className="up-prose">{s.intro}</p>
+      <p className="up-prose up-task">{s.task}</p>
+      <p>Researchers see your answers and replies. Only Treasury receives your payment address.</p>
+      <p>You can stop before submitting. Everyone who submits earns the same reward. Follow-up{s.memoTest?' and the memo exercise are':' is'} optional.</p>
+      {!sandbox&&<><p>Testnet funds have no cash value.</p><AddressRules/></>}
+      <Button onClick={()=>go(0)}>Start study <ArrowRight/></Button>
+      <Help title="Reward timing & privacy">
+        <p>{s.claimOpens>0?'Claims open '+when(s.claimOpens)+'. ':'Claims open immediately. '}Claim by {when(s.claimExpires)}.</p>
+        <p>Your browser hides the ticket number during signing. Timing and small groups can still give clues. Leave out identifying details and consider claiming later.</p>
+      </Help>
+    </div>:<form className="up-questions" key={q.id} onSubmit={e=>{
       e.preventDefault()
-      const missing=s.questions.find(q=>q.required&&!answers[q.id]?.trim())
-      if(missing){
-        flag(missing.id)
-        document.getElementById('up-field-'+missing.id)?.focus()
-        return
-      }
-      flag('')
-      void action.act(async()=>{
-        const {request,state}=await blind(await importKey(s.publicKey),s.id)
-        start({answers:prepareAnswers(answers),request,state,returnKey:secret(),publicKey:s.publicKey,reward:s.reward,expires:s.claimExpires})
-      })
+      if(busy||missing)return
+      if(!last)go(index+1)
+      else if(props.preview)props.close()
+      else props.finish(answers)
     }}>
       {draft&&<Notice kind="error">Your response wasn’t accepted. {draft.code==='TOO_LARGE'?'Shorten your answers':'Check your answers'} and submit again.</Notice>}
-      {s.questions.map(q=>{
-        const change=(value:string)=>{set({...answers,[q.id]:value}); if(invalid===q.id)flag('')}
-        const rating=q.type==='rating'
-        return <fieldset key={q.id} tabIndex={-1} id={'up-field-'+q.id} disabled={action.busy}>
-          <legend>{q.prompt} {!q.required && <small>(optional)</small>}</legend>
-          {q.type==='text'?<textarea className="ui-write" aria-label={q.prompt} rows={3} maxLength={3000} value={answers[q.id]??''} onChange={e=>change(e.target.value)}/>:<>
-            <div className={rating?'up-rating':'up-options'}>
-              {(rating?['1','2','3','4','5']:q.options)?.map(v=><label key={v}>
-                <input type="radio" name={q.id} value={v} checked={answers[q.id]===v} onChange={()=>change(v)}/><span>{v}</span>
-              </label>)}
-            </div>
-            {!q.required && answers[q.id] && <button type="button" className="link" onClick={()=>change('')}>Clear choice</button>}
-          </>}
-          {invalid===q.id && <p role="alert">Please answer this question.</p>}
-        </fieldset>
-      })}
-      <p>Leave out personal details. Your answers are final once submitted.</p>
-      {action.alert}
-      {blocked && <Notice kind="error">Allow session storage for recovery before submitting. Nothing was sent.</Notice>}
-      <Button type="submit" busy={action.busy}>Submit feedback <ArrowRight/></Button>
-    </form>
+      <Help title="Review task"><b>{s.title}</b><p className="up-prose">{s.task}</p></Help>
+      <p id="up-progress">Question {index+1} of {s.questions.length} · {q.required?'Required':'Optional'}</p>
+      <h1 ref={heading} tabIndex={-1} id="up-prompt" aria-describedby="up-progress">{q.prompt}</h1>
+      <fieldset disabled={busy} aria-labelledby="up-prompt">
+        {q.type==='text'?<textarea className="ui-write" aria-label={q.prompt} autoComplete="off" placeholder="Write your answer" rows={4} maxLength={3000} value={answers[q.id]??''} onChange={e=>change(e.target.value)}/>:<>
+          <div className={q.type==='rating'?'up-rating':'up-options'}>
+            {(q.type==='rating'?['1','2','3','4','5']:q.options)?.map(v=><label key={v}>
+              <input type="radio" name={q.id} value={v} checked={answers[q.id]===v} onChange={()=>change(v)}/><span>{v}</span>
+            </label>)}
+          </div>
+          {!q.required && answers[q.id] && <button type="button" className="link" onClick={()=>change('')}>Clear choice</button>}
+        </>}
+      </fieldset>
+      {(last||q.type==='text')&&<p className="up-tip">{q.type==='text'&&'Leave out personal details. '}{last&&!props.preview&&'Your answers are final once submitted.'}</p>}
+      {!props.preview&&props.feedback}
+      <div className="row up-navigation">
+        <Button tone="soft" aria-label="Previous" disabled={busy} onClick={()=>go(index-1)}><ArrowLeft/></Button>
+        <Button type="submit" busy={busy} disabled={missing}>{last?(props.preview?'Finish preview':'Submit feedback'):'Continue'} <ArrowRight/></Button>
+      </div>
+    </form>}
   </div>
 }
 function Conversation({returnKey,env}:{returnKey:string;env:Env}){
@@ -279,22 +304,22 @@ function Conversation({returnKey,env}:{returnKey:string;env:Env}){
   const chat=query.data
   if(!chat) return <div className="up-narrow">{query.alert}</div>
   return <div className="up-layout up-form">
-    <Paper blue title="Conversation pass">
+    <Credential blue title="Conversation pass">
       <h3>{chat.title}</h3>
       <p>Anyone with this link can read and reply. Save it privately.</p>
       <Keep url={href(env.researchUrl,'pass',returnKey)} name="pass"/>
-    </Paper>
+    </Credential>
     <section className="up-box up-sheet up-thread">
       <div className="between"><h1>Private replies</h1><button className="link" onClick={query.refresh}>Refresh</button></div>
       {query.alert}
       {!chat.messages.length && <p>No messages yet. Leave a note or return later with your pass.</p>}
-      <div className="ui-thread" aria-live="polite">{chat.messages.map((m,i)=><div className={'ui-message'+(m.from==='participant'?' ui-sent':'')} key={i}><b>{m.from==='participant'?'You':'Researcher'}</b><p className="up-prose">{m.text}</p></div>)}</div>
-      <label className="field">Message<textarea className="ui-write" rows={3} disabled={action.busy} placeholder="Leave out identifying details" maxLength={2000} value={text} onChange={e=>set(e.target.value)}/></label>
+      <ol className="ui-thread" aria-live="polite">{chat.messages.map((m,i)=><li className={'ui-message'+(m.from==='participant'?' ui-sent':'')} key={i}><b>{m.from==='participant'?'You':'Researcher'}</b><p className="up-prose">{m.text}</p></li>)}</ol>
       {action.alert}
-      <Button busy={action.busy} disabled={!text.trim()} onClick={()=>action.act(async()=>{
-        query.update(await api<Chat>('respond',{returnKey,text:text.trim()}))
-        set('')
-      })}>Send message <Send/></Button>
+      <Reply heading="Reply to the researcher" label="Message" placeholder="Leave out identifying details" value={text} set={set} busy={action.busy}
+        send={()=>action.act(async()=>{
+          query.update(await api<Chat>('respond',{returnKey,text:text.trim()}))
+          set('')
+        })}/>
       <Help title="Keep replies private"><LinkSafety/></Help>
     </section>
   </div>
@@ -331,11 +356,11 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
   if(!s) return <div className="up-narrow stack up-sheet up-box"><h1>Reward ticket</h1>{alert}<a className="link" href="#receipt">Open a saved receipt</a></div>
   const locked=now<s.claimOpens || now>=s.claimExpires
   return <div className="up-layout up-form">
-    <Paper title="Reward ticket">
+    <Credential title="Reward ticket">
       <strong className="up-sum">{money(s.reward)}</strong>
       <h3>{s.title}</h3>
       <p>{sandbox?'Simulated payment':'Zcash testnet'} · Claim by {when(s.claimExpires)}</p>
-    </Paper>
+    </Credential>
     <div className="up-sheet up-box up-claim">
       <h1>{hold?'Resume claim':locked?'Claim window':review?'Check destination':'Claim your reward'}</h1>
       {locked&&!hold?<p>{now<s.claimOpens?'Claims open '+when(s.claimOpens)+'. Keep your ticket until then.':'The deadline to claim has passed.'}</p>:<>
@@ -396,12 +421,12 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
   if(!p)return <div className="up-narrow">{query.alert}</div>
   const done=p.state==='confirmed'
   return <div className="up-layout up-form">
-    <Paper title="Payment receipt">
+    <Credential title="Payment receipt">
       <strong className="up-sum">{money(p.amount)}</strong>
       <h3>{p.title}</h3>
       <p>{sandbox?'Simulated funds':'Zcash testnet'} · Keep this link private. Anyone with it can see payment details.</p>
       <Keep url={href(env.treasuryUrl,'receipt',receiptKey)} name="receipt"/>
-    </Paper>
+    </Credential>
     <div className="stack">
       <section className="up-sheet up-box up-record">
         <div className={'up-state '+(done?'up-paid':'')} role="status">{done?<Check/>:<Clock3/>}<h1>{labels[p.state]}</h1></div>

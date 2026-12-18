@@ -54,8 +54,10 @@ def save_passes(browser, research, invite):
     tester = page_for(browser, research)
     tester.goto(invite)
     button(tester, "Start study").click()
-    tester.get_by_text("No", exact=True).click()
+    tester.get_by_role("radio", name="No", exact=True).click()
+    button(tester, "Continue").click()
     tester.get_by_role("radio", name="1", exact=True).click()
+    button(tester, "Continue").click()
     tester.get_by_role("textbox").fill("   ")
     button(tester, "Submit feedback").click()
     files = {}

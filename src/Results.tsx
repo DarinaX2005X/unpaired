@@ -1,6 +1,7 @@
 import {useState,useEffect} from 'react'
-import {ChevronDown, ChevronLeft, Download, Send, MessagesSquare} from 'lucide-react'
-import {api, Button, Empty, Intro, Notice, saveJSON, when} from './ui'
+import {ChevronDown, ChevronLeft, Download} from 'lucide-react'
+import {api, Button, Empty, Intro, Notice, Reply, saveJSON, when} from './ui'
+import {Quotation} from './Field'
 import type {Study,Thread,Answers,Question} from '../shared/types'
 export {Quotation} from './Field'
 
@@ -178,28 +179,34 @@ export function Responses({study,threads,update}:{study:Study,threads:Thread[],u
     }catch(e){setError((e as Error).message+' Refresh before resending.')}
     finally{setBusy(false)}
   }
+  const written=t?study.questions.filter(q=>q.type==='text'&&t.answers[q.id]?.trim()):[]
+  const lead=written[0]
   return <div className="rs-inbox">
     <aside className="stack">
       <input type="search" aria-label="Search responses and messages" placeholder="Search responses and messages" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setError('')}}/>
-      <div className="rs-threads">{items.map(x=><button key={x.id} disabled={busy} aria-pressed={t.id===x.id} onClick={()=>{setSelected(x.id);setError('')}}>
-        <strong>Response {x.id.slice(0,6)}</strong>
-        <span>{x.messages.at(-1)?.text||study.questions.filter(q=>q.type==='text').map(q=>x.answers[q.id]).find(Boolean)||Object.values(x.answers).filter(Boolean).join(' · ')||'No written answers'}</span>
-        <small>{drafts[x.id]?'Draft · ':''}{x.messages.at(-1)?.from==='participant'?'Participant replied':countLabel(x.messages.length,'message')}</small>
+      <div className="rs-threads">{items.map(x=><button key={x.id} disabled={busy} aria-pressed={t?.id===x.id} onClick={()=>{setSelected(x.id);setError('')}}>
+        <strong>Response {x.id.slice(0,6)}{x.messages.at(-1)?.from==='participant'&&<em>Replied</em>}</strong>
+        <span>{x.messages.at(-1)?.text||study.questions.filter(q=>q.type==='text').map(q=>x.answers[q.id]).find(Boolean)||Object.values(x.answers).filter(Boolean).join(', ')||'No written answers'}</span>
+        <small>{drafts[x.id]?'Unsent draft':x.messages.length?countLabel(x.messages.length,'message'):'No follow-up yet'}</small>
       </button>)}</div>
     </aside>
-    {t?<div className="panel rs-block stack">
-      <h2>Response {t.id.slice(0,6)}</h2>
-      {study.questions.map(q=><div key={q.id} className="rs-rule"><strong>{q.prompt}</strong>
-        <p>{t.answers[q.id]?t.answers[q.id]+(q.type==='rating'?' / 5':''):'Skipped'}</p></div>)}
-      <h3 className="row"><MessagesSquare/> Private follow-up</h3>
-      <div className="ui-thread" aria-live="polite">{t.messages.map((m,i)=>
-        <div key={i} className={'ui-message'+(m.from==='researcher'?' ui-sent':'')}><b>{m.from==='participant'?'Participant':'Research team'}</b><p>{m.text}</p></div>)}
+    {t?<section className="rs-exchange" aria-label={'Response '+t.id.slice(0,6)}>
+      <div className="rs-origin">
+        <Quotation/>
+        {lead?<><h2>{lead.prompt}</h2><blockquote>{t.answers[lead.id]}</blockquote></>:<h2>Response {t.id.slice(0,6)}</h2>}
+        <dl>{study.questions.filter(q=>q!==lead).map(q=><div key={q.id}><dt>{q.prompt}</dt>
+          <dd>{t.answers[q.id]?t.answers[q.id]+(q.type==='rating'?' out of 5':''):'Skipped'}</dd></div>)}</dl>
       </div>
-      <p>Leave out names, contact details and wallet information.</p>
-      <textarea className="ui-write" aria-label="Follow-up message" placeholder="Ask about their experience…" value={draft} disabled={busy} rows={3} maxLength={2000} onChange={e=>setDrafts({...drafts,[t.id]:e.target.value})}/>
-      {error && <Notice kind="error">{error}</Notice>}
-      <div className="between"><small>{draft.length} / 2000</small><Button disabled={busy||!draft.trim()} busy={busy} onClick={send}><Send/> Send message</Button></div>
-    </div>:<p>No matching responses.</p>}
+      <div className="rs-replies">
+        <ol className="ui-thread" aria-live="polite">{t.messages.map((m,i)=>
+          <li key={i} className={'ui-message'+(m.from==='researcher'?' ui-sent':'')}><b>{m.from==='participant'?'Participant':'Research team'}</b><p>{m.text}</p></li>)}
+        </ol>
+        {!t.messages.length&&<p className="rs-hint">Ask what they meant. They read your message with their conversation pass, and nothing here reveals who they are or where they were paid.</p>}
+        {error && <Notice kind="error">{error}</Notice>}
+        <Reply heading="Ask the participant" label="Follow-up message" placeholder="Leave out names, contact details and wallet information" value={draft} busy={busy}
+          set={v=>setDrafts({...drafts,[t.id]:v})} send={()=>void send()}/>
+      </div>
+    </section>:<p>No matching responses.</p>}
   </div>
 }
 

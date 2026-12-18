@@ -59,6 +59,21 @@ def button(page, name):
     return page.get_by_role("button", name=name, exact=True)
 
 
+def check_rating_center(page):
+    labels = page.locator(".up-rating label")
+    expect(labels).to_have_count(5)
+    page.evaluate("document.fonts.ready")
+    for index, label in enumerate(labels.all(), start=1):
+        numeral = label.locator(":scope > span")
+        expect(numeral).to_have_text(str(index))
+        box, glyph = label.bounding_box(), numeral.bounding_box()
+        assert box is not None and glyph is not None
+        for origin, length in (("x", "width"), ("y", "height")):
+            delta = abs((box[origin] + box[length] / 2) -
+                        (glyph[origin] + glyph[length] / 2))
+            assert delta <= 1.0, f"Rating {index} displaced by {delta:.2f}px on {origin}"
+
+
 def report_values(page, label):
     header = page.get_by_role("rowheader", name=label, exact=True)
     return page.get_by_role("row").filter(has=header).get_by_role("cell")
@@ -142,8 +157,12 @@ def journey(browser, research, treasury):
     participant = context(phone=True).new_page()
     participant.goto(invite)
     button(participant, "Start study").tap()
-    participant.get_by_text("No", exact=True).tap()
+    participant.get_by_role("radio", name="No", exact=True).tap()
+    button(participant, "Continue").tap()
+    check_rating_center(participant)
     participant.get_by_role("radio", name="1", exact=True).tap()
+    check_rating_center(participant)
+    button(participant, "Continue").tap()
     participant.get_by_role("textbox").fill(ANSWER)
     button(participant, "Submit feedback").tap()
     expect(participant.get_by_role("link", name="Open conversation")).to_be_visible()

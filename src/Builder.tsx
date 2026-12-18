@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react'
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, Wallet, Presentation, File, Info, Trash2, X} from 'lucide-react'
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, Wallet, Presentation, File, Info, Trash2, X, ChevronDown, ChevronLeft, ChevronRight, Coins, CircleCheck, CircleDot, Ellipsis, LetterText, PenLine, SlidersHorizontal, Star} from 'lucide-react'
 import type {Env, Question, Study, Setup} from '../shared/types'
-import {api, Button, Intro, Modal, money, Notice, when} from './ui'
+import {api, Button, Edit, Menu, Modal, money, Notice} from './ui'
+import {StudyPreview} from './Participant'
 import {createPublisher, readDraft, type Outcome} from '../shared/publication.mjs'
 import './builder.css'
 
@@ -11,7 +12,8 @@ type Draft = Brief & {
   opens:string; expires:string
 }
 type Props = {env:Env;parts:string[]}
-const steps = ['Brief','Questions','Rewards']
+const kinds = {choice:'Single choice',rating:'Rating',text:'Written answer'} as const
+const icons = {choice:CircleDot,rating:Star,text:LetterText}
 const templates = ['Wallet test','Workshop','Blank']
 const day = 86400000
 // Reaches localStorage lazily, so blocked storage fails inside the caller's try.
@@ -96,46 +98,6 @@ function issue(s:Setup):[number,string,string]|undefined {
   if(s.claimOpens!==0 && !(s.claimOpens>=s.closes)) return [2,'opens','Claims must open at or after closing.']
   if(!(s.claimExpires>Math.max(s.closes,s.claimOpens))) return [2,'expires','Tickets must expire after closing and after claims open.']
 }
-const plate = <svg className="ub-plate" viewBox="-100 -100 200 200" aria-hidden>
-  <g stroke="currentColor" fill="none">
-    {Array.from({length:64},(_,i)=><ellipse key={i} rx="26" ry="69" cy="26" transform={`rotate(${i*360/64})`} strokeWidth=".65"/>)}
-    {[39,42,72,89].map(r=><circle key={r} r={r} strokeWidth="1"/>)}
-  </g>
-  <circle r="36" fill="var(--ink)"/>
-  <path stroke="var(--yellow)" fill="none" strokeWidth="6" d="M0-23V-14M-14-14H12L-12 14H14M0 14V23"/>
-</svg>
-function Summary({draft:d,env,step}:{draft:Draft;env:Env;step:number}){
-  const s=setup(d)
-  return <div className="ub-preview">
-    <div className="ub-slip">
-      <strong>{env.mode==='sandbox'?'Simulated reward':'Testnet reward'}</strong>
-      <b>{s.reward?money(s.reward):'—'}</b>
-      {plate}
-    </div>
-    <div className="ub-sheet">
-      <h2>{s.title||'Untitled study'}</h2>
-      {step===0 && <>
-        {s.intro&&<p>{s.intro}</p>}
-        {s.task&&<><h3>Your task</h3><p>{s.task}</p></>}
-        <div className="ub-facts"><span>{s.questions.length} {s.questions.length===1?'question':'questions'}</span><span>{s.questions.filter(q=>q.required).length} required</span></div>
-      </>}
-      {step===2 && <>
-        <dl className="ub-terms">{[['Submit by',s.closes],['Claim from',s.claimOpens],['Claim by',s.claimExpires]].map(([name,t])=><div key={name}>
-          <dt>{name}</dt><dd>{Number.isFinite(t)?when(Number(t)):'Choose a date'}</dd>
-        </div>)}</dl>
-        <p>You earn the reward when you submit, whatever your answers.</p>
-        {d.memoTest && <p>After payment you can try finding a phrase in your wallet. This is optional.</p>}
-      </>}
-      {step===1 && d.questions.map(q=><div className="ub-preview-q" key={q.id} id={'ub-preview-'+q.id}>
-        <strong>{q.prompt||'Your question'}</strong>{!q.required&&<small> (optional)</small>}
-        {q.type==='text'?<div className="ub-answer">Your answer</div>:q.type==='rating'?
-          <div className="ub-scale">{[1,2,3,4,5].map(n=><span key={n}>{n}</span>)}</div>:
-          q.options?.map((opt,j)=><div className="ub-option" key={j}>{opt||'Choice '+(j+1)}</div>)}
-      </div>)}
-    </div>
-  </div>
-}
-
 export default function Builder({env,parts}:Props){
   const id=parts[1]
   return <Load key={env.mode+':'+id} env={env} id={id}/>
@@ -171,11 +133,14 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
   const [replace,setReplace]=useState<number>()
   const [help,setHelp]=useState(false)
   const [discard,setDiscard]=useState(false)
-  const [preview,setPreview]=useState(false)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  const [at,setAt]=useState(0)
+  const [all,setAll]=useState(false)
+  const [outline,showOutline]=useState(false)
+  const [trying,setTrying]=useState(false)
+  const [undo,setUndo]=useState<{questions:Question[];at:number}>()
   const top=useRef<HTMLDivElement>(null)
-  const paper=useRef<HTMLDivElement>(null)
   const lock=useRef(false)
   const [publisher]=useState(()=>createPublisher({storage:local,scope:storage,post:body=>api<Study>('publish',body)}))
   const budget=zats(d.reward)*slots(d.capacity)
@@ -191,20 +156,29 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
     const next={...d,...patch}
     setDraft(next)
     setError('')
+    setUndo(undefined)
     try {
       localStorage.setItem(storage,JSON.stringify(next))
       setStatus('Draft saved in this browser, even after sign-out.')
     } catch {setStatus('Storage unavailable. Keep this tab open.')}
   }
+  // Brings a field into view: in the focused mode its question becomes the current step.
   function focus(id:string){
-    requestAnimationFrame(()=>document.getElementById('ub-'+id)?.focus())
+    const index=d.questions.findIndex(q=>id===q.id||id.startsWith(q.id+'-'))
+    if(index>=0) setAt(index)
+    requestAnimationFrame(()=>requestAnimationFrame(()=>document.getElementById('ub-'+id)?.focus()))
   }
   function go(n:number){
-    setStep(n)
+    if(!all) setStep(n)
+    if(n===1 && step===0) setAt(0)
     setError('')
-    paper.current?.scrollTo(0,0)
+    showOutline(false)
     if(top.current && top.current.getBoundingClientRect().top<0) top.current.scrollIntoView()
-    focus('step-'+n)
+    if(!all) focus('step-'+n)
+  }
+  function open(i:number){
+    setAll(false);setStep(1);setAt(i);setError('');showOutline(false)
+    if(top.current && top.current.getBoundingClientRect().top<0) top.current.scrollIntoView()
   }
   function useTemplate(n:number){
     if(d.title||d.intro||d.task||d.questions.length>1||d.questions.some(q=>q.prompt||q.options)) setReplace(n)
@@ -247,116 +221,155 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
     edit({questions})
     focus(questions[to<0?Math.min(i,questions.length-1):to].id)
   }
-  function follow(id:string){
-    const target=document.getElementById('ub-preview-'+id)
-    if(target && paper.current){
-      const rect=target.getBoundingClientRect(), area=paper.current.getBoundingClientRect()
-      if(rect.top<area.top||rect.bottom>area.bottom) paper.current.scrollTop+=rect.top-area.top-20
-    }
+  function remove(i:number){
+    const before=d.questions
+    move(i,-1)
+    setUndo({questions:before,at:i})
   }
-  const summary=<Summary draft={d} env={env} step={step}/>
-  const dates=(field:'closes'|'opens'|'expires',label:string)=><label className="field">{label}
+  function add(){
+    const q=question()
+    edit({questions:[...d.questions,q]})
+    setAll(false);setStep(1);setAt(d.questions.length);showOutline(false)
+    focus(q.id)
+  }
+  // Trying the study needs a brief and questions. Dates and reward can still be unfinished.
+  function tryIt(){
+    const problem=issue(setup(d))
+    if(problem && problem[0]<2){
+      if(!all){setStep(problem[0])}
+      setError(problem[2])
+      focus(problem[1])
+      return
+    }
+    setTrying(true)
+    window.scrollTo(0,0)
+  }
+  if(trying){
+    const s=setup(d), soon=Date.now()+7*day
+    const safe={...s,closes:Number.isFinite(s.closes)?s.closes:soon,claimOpens:Number.isFinite(s.claimOpens)?s.claimOpens:soon,claimExpires:Number.isFinite(s.claimExpires)?s.claimExpires:soon+7*day}
+    return <StudyPreview setup={safe} env={env} close={()=>setTrying(false)}/>
+  }
+  const count=d.questions.length
+  const name=step===0?'Brief':step===2?'Reward and dates':'Question '+(at+1)
+  const dates=(field:'closes'|'opens'|'expires',label:string)=><label className="ub-date">{label}
     <input id={'ub-'+field} type="datetime-local" value={d[field]} onChange={e=>edit({[field]:e.target.value})}/>
   </label>
+  const brief=<div className="ub-step ui-enter" key="brief">
+    <div className="ub-templates"><span>Start from</span>{templates.map((label,i)=><button type="button" key={label} onClick={()=>useTemplate(i)}>{i===0?<Wallet/>:i===1?<Presentation/>:<File/>}{label}</button>)}</div>
+    <h2 className="ub-ask">What should people try?</h2>
+    <Edit id="ub-task" className="ub-large" label="Participant task" limit={1000} value={d.task} set={task=>edit({task})}/>
+    <p className="ub-help">Participants read this before the first question. Describe one thing to do and when to stop.</p>
+    <h3 className="ub-sub">Why are you asking?</h3>
+    <Edit id="ub-intro" className="ub-medium" label="Introduction" limit={700} value={d.intro} set={intro=>edit({intro})}/>
+  </div>
+  function card(q:Question,i:number){
+    const Icon=icons[q.type]
+    const options=q.options??[]
+    return <section key={q.id} className="ub-step ub-question ui-enter" aria-label={'Question '+(i+1)}>
+      <div className="row ub-tools">
+        <Menu label={<><Icon/>{kinds[q.type]}</>}>
+          {(Object.keys(kinds) as Question['type'][]).map(k=>{
+            const Shape=icons[k]
+            return <button type="button" key={k} onClick={()=>modify(i,{type:k,options:k==='choice'?q.options||['','']:q.options})}><Shape/>{kinds[k]}{q.type===k&&<Check/>}</button>
+          })}
+        </Menu>
+        <span className="muted">{all?'Question '+(i+1)+', ':''}{q.required?'Required':'Optional'}</span>
+        <Menu icon end title={'Question '+(i+1)+' settings'} label={<SlidersHorizontal/>}>
+          <button type="button" onClick={()=>modify(i,{required:!q.required})}><CircleCheck/>{q.required?'Make optional':'Make required'}</button>
+          <button type="button" disabled={!i} onClick={()=>{move(i,i-1);setAt(i-1)}}><ArrowUp/>Move up</button>
+          <button type="button" disabled={i===count-1} onClick={()=>{move(i,i+1);setAt(i+1)}}><ArrowDown/>Move down</button>
+          <button type="button" disabled={count===1} onClick={()=>remove(i)}><Trash2/>Delete question</button>
+        </Menu>
+      </div>
+      <div className="ub-editable"><Edit id={'ub-'+q.id} className="ub-prompt" label={`Question ${i+1} prompt`} value={q.prompt} set={prompt=>modify(i,{prompt})}/><PenLine aria-hidden/></div>
+      {q.type==='choice'?<div className="ub-choices">{options.map((v,j,a)=>
+        <div key={j} className="ub-option"><i/><Edit id={'ub-'+q.id+'-'+j} limit={150} label={`Question ${i+1}, choice ${j+1}`} value={v} set={value=>modify(i,{options:a.map((old,k)=>j===k?value:old)})}/>
+          {a.length>2&&<button type="button" className="ub-x" aria-label={'Remove choice '+(j+1)} onClick={()=>modify(i,{options:a.filter((_,k)=>k!==j)})}><X/></button>}
+        </div>)}
+        {options.length<10&&<button type="button" className="link ub-more" onClick={()=>{modify(i,{options:[...options,'']});focus(q.id+'-'+options.length)}}><Plus/>Add choice</button>}
+      </div>:q.type==='rating'?<div className="ub-scale" aria-label="Participants choose 1 to 5">{[1,2,3,4,5].map(n=><span key={n}>{n}</span>)}</div>:
+        <div className="ub-answer">Participants answer in their own words</div>}
+    </section>
+  }
+  const reward=<div className="ub-step ui-enter" key="reward">
+    <h2 className="ub-ask">What will participants receive?</h2>
+    <div className="ub-ledger">
+      <label className="ub-amount"><input id="ub-reward" type="text" inputMode="decimal" aria-label="TAZ per person" maxLength={12} value={d.reward} onChange={e=>edit({reward:e.target.value.replace(',','.')})}/>TAZ</label>
+      <label className="ub-people">per person, for up to <input id="ub-capacity" type="text" inputMode="numeric" aria-label="Participants (1–200)" maxLength={3} value={d.capacity} onChange={e=>edit({capacity:e.target.value})}/> people</label>
+      <p className="ub-total">{budget?<>Up to <b>{money(budget)}</b> in rewards{env.mode==='sandbox'?', simulated':''}</>:'Enter a reward and a number of people to see the budget'}</p>
+    </div>
+    <p className="ub-help">Everyone who submits earns the same amount, even if they get stuck or skip the conversation.{env.mode!=='sandbox'&&' Keep extra testnet funds for transaction fees. Publishing does not reserve funds.'}</p>
+    <h3 className="ub-sub">When can people answer and claim?</h3>
+    <div className="ub-schedule">
+      {dates('closes','Submissions close')}
+      <div className="ub-date"><span id="ub-opens-label">Claims open</span>
+        <div className="ui-toggle" role="group" aria-labelledby="ub-opens-label">{([['close','When submissions close'],['later','Later'],['now','Immediately']] as const).map(([v,label])=>
+          <button type="button" key={v} aria-pressed={d.starts===v} onClick={()=>edit({starts:v})}>{label}</button>)}</div>
+      </div>
+      {d.starts==='later'&&dates('opens','First claim')}
+      {dates('expires','Tickets expire')}
+    </div>
+    <p className="ub-help">{d.starts==='now'?'Immediate claims can make submissions easier to match to payouts by time.':'Opening claims together helps reduce timing clues.'} Times use {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
+    <label className="ub-memo"><input role="switch" type="checkbox" checked={d.memoTest} onChange={e=>edit({memoTest:e.target.checked})}/><span>Offer an optional wallet memo test<small>After payment, participants can report a phrase they find in the payment memo.</small></span></label>
+    <p className="ub-help">You can’t change the questions or reward after publishing.</p>
+  </div>
+  const reviewing=all||step===2
   return <div className="ub" ref={top}>
-    <Intro title={copied?'Duplicate study':'New study'} actions={<div className="row ub-status">
-      {status&&<><span role="status">{status.startsWith('Draft')?(restored?'Local draft':'Draft saved locally'):status}</span>
-        <button type="button" className="link" disabled={busy} onClick={()=>setDiscard(true)}>Discard draft</button></>}
-      <Button tone="ghost" aria-label="About drafts and privacy" onClick={()=>setHelp(true)}><Info/></Button>
-      <Button tone="ink" className="ub-mobile" onClick={()=>setPreview(true)}><Eye/>Preview</Button>
-    </div>}>{copied?'Fresh dates, no invitations or responses, and the memo test switched off.':null}</Intro>
+    <h1 className="screen-reader">{copied?'Duplicate study':'New study'}</h1>
+    <a className="ub-back" href="#studio"><ChevronLeft size={16}/>Studies</a>
+    <div className="ub-mast">
+      <div className="ub-name">
+        <Edit id="ub-title" label="Study title" limit={90} value={d.title} set={title=>edit({title})}/>
+        <small role="status">{status?(status.startsWith('Draft')?(restored?'Local draft restored on this device':'Draft saved on this device'):status):copied?'A fresh copy with new dates, no invitations or responses, and the memo test off':'Drafts stay on this device until you publish'}</small>
+      </div>
+      <div className="row ub-actions">
+        <Button tone="soft" onClick={tryIt}><Eye/>Try study</Button>
+        <Menu icon end title="Draft options" label={<Ellipsis/>}>
+          <button type="button" onClick={()=>setHelp(true)}><Info/>Draft privacy</button>
+          <button type="button" disabled={busy} onClick={()=>setDiscard(true)}><Trash2/>Discard draft</button>
+        </Menu>
+      </div>
+    </div>
+    <form className="ub-work" noValidate onSubmit={e=>{e.preventDefault();void submit()}} onKeyDown={e=>{
+      if(step===2 && e.key==='Enter' && e.target instanceof HTMLInputElement && e.target.type==='text') e.preventDefault()
+    }}>
+      <fieldset disabled={busy} className="ub-editor">
+        <button type="button" className="ub-mobile ui-btn ui-soft" aria-expanded={outline} onClick={()=>showOutline(!outline)}>{all?'All steps':name}<ChevronDown/></button>
+        <nav aria-label="Study setup" className={'ub-outline'+(outline?' ub-shown':'')}>
+          <div className="ub-sequence">
+            <button type="button" id="ub-step-0" aria-current={!all&&step===0?'step':undefined} onClick={()=>{setAll(false);go(0)}}><span className="ub-bead"><PenLine/></span><span>Brief</span></button>
+            {d.questions.map((q,i)=><button type="button" key={q.id} id={i===0?'ub-step-1':undefined} aria-current={!all&&step===1&&at===i?'step':undefined} onClick={()=>open(i)}>
+              <span className="ub-bead">{i+1}</span><span>{q.prompt||'New question'}</span></button>)}
+          </div>
+          {count<15&&<button type="button" className="link ub-add" onClick={add}><Plus/>Add question</button>}
+          <button type="button" id="ub-step-2" className="ub-reward" aria-current={!all&&step===2?'step':undefined} onClick={()=>{setAll(false);go(2)}}>
+            <Coins/>{zats(d.reward)?money(zats(d.reward)):'Reward'}<ChevronRight/></button>
+          <button type="button" className="link ub-mode" onClick={()=>{setAll(!all);setStep(all?step:2);showOutline(false);setError('')}}>{all?<CircleDot/>:<LetterText/>}{all?'Focus on one step':'Edit all together'}</button>
+        </nav>
+        <div className="ub-stage">
+          {undo&&<button type="button" className="link" onClick={()=>{edit({questions:undo.questions});setUndo(undefined);open(undo.at)}}>Question deleted. Undo</button>}
+          {all?<>{brief}{d.questions.map(card)}{reward}</>:step===0?brief:step===1?card(d.questions[Math.min(at,count-1)],Math.min(at,count-1)):reward}
+          {error&&<div className="ub-error"><Notice kind="error">{error}</Notice></div>}
+          <div className="row ub-movement">
+            {!all&&step>0&&<Button tone="soft" className="ui-round" aria-label="Previous step" onClick={()=>step===1&&at>0?setAt(at-1):step===2?open(count-1):go(0)}><ArrowLeft/></Button>}
+            {reviewing?<Button busy={busy} type="submit"><Check/>Publish study</Button>:
+              step===0?<Button onClick={()=>void submit()}>First question<ArrowRight/></Button>:
+              at<count-1?<Button onClick={()=>setAt(at+1)}>Next question<ArrowRight/></Button>:
+              <Button onClick={()=>void submit()}>Reward and dates<ArrowRight/></Button>}
+            {reviewing&&!all&&<Button tone="ghost" onClick={tryIt}>Try it first</Button>}
+          </div>
+        </div>
+      </fieldset>
+    </form>
+    {replace!==undefined && <Modal title="Replace the brief and questions?" onClose={()=>setReplace(undefined)}>
+      <div className="stack"><p>Your dates and reward settings will stay the same.</p>
+        <div className="row"><Button tone="danger" onClick={()=>{edit(template(replace));setReplace(undefined);setAt(0);focus('title')}}>Replace</Button>
+        <Button tone="soft" onClick={()=>setReplace(undefined)}>Keep editing</Button></div></div>
+    </Modal>}
     {help&&<Modal title="Draft privacy" onClose={()=>setHelp(false)}>
       <div className="stack"><p>Drafts stay in this browser after sign-out. On a shared device, publish or discard your draft before leaving.</p>
       <p>Keep names, wallet addresses and recovery words out of the study.</p></div>
     </Modal>}
-    <div className="ub-grid">
-      <form noValidate onSubmit={e=>{e.preventDefault();void submit()}} onKeyDown={e=>{
-        if(step===2 && e.key==='Enter' && e.target instanceof HTMLInputElement && e.target.type==='text') e.preventDefault()
-      }}>
-        <fieldset disabled={busy} className="ub-editor">
-          <nav aria-label="Study setup" className="ub-progress ui-tabs">
-            {steps.map((name,i)=><button type="button" key={name} id={'ub-step-'+i} aria-current={step===i?'step':undefined} onClick={()=>go(i)}>{name}</button>)}
-          </nav>
-          {step===0 && <div className="ub-fields">
-            <div className="ub-templates">Templates {templates.map((label,i)=><button type="button" key={label} onClick={()=>useTemplate(i)}>{i===0?<Wallet/>:i===1?<Presentation/>:<File/>}{label}</button>)}</div>
-            <label className="field ub-writing">Study title<textarea rows={1} id="ub-title" maxLength={90} value={d.title} placeholder="Name your study" onChange={e=>edit({title:e.target.value})}/></label>
-            <label className="field ub-writing">Introduction<textarea id="ub-intro" rows={3} maxLength={700} placeholder="What are you trying to learn?" value={d.intro} onChange={e=>edit({intro:e.target.value})}/></label>
-            <label className="field ub-writing">Participant task<textarea id="ub-task" rows={3} maxLength={1000} placeholder="What should someone do before answering?" value={d.task} onChange={e=>edit({task:e.target.value})}/></label>
-
-          </div>}
-          {step===1 && <div className="ub-fields">
-            {d.questions.map((q,i)=><section key={q.id} className="ub-question" aria-label={'Question '+(i+1)} onFocus={()=>follow(q.id)}>
-              <div className="between">
-                <div className="ub-kind">
-                  <span className="ub-number">Question {i+1}</span>
-                  <select aria-label={`Question ${i+1} format`} value={q.type} onChange={e=>modify(i,{type:e.target.value as Question['type'],options:e.target.value==='choice'?q.options||['','']:q.options})}>
-                    <option value="text">Free text</option><option value="rating">Rating (1–5)</option><option value="choice">Single choice</option>
-                  </select>
-                </div>
-                <label className="row ub-required"><input role="switch" type="checkbox" checked={q.required} onChange={e=>modify(i,{required:e.target.checked})}/>Required</label>
-                <div className="ub-tools">
-                  <Button tone="ghost" disabled={!i} aria-label={`Move question ${i+1} up`} onClick={()=>move(i,i-1)}><ArrowUp/></Button>
-                  <Button tone="ghost" disabled={i===d.questions.length-1} aria-label={`Move question ${i+1} down`} onClick={()=>move(i,i+1)}><ArrowDown/></Button>
-                  <Button tone="ghost" disabled={d.questions.length===1} aria-label={`Remove question ${i+1}`} onClick={()=>move(i,-1)}><Trash2/></Button>
-                </div>
-              </div>
-              <textarea id={'ub-'+q.id} className="ub-prompt" rows={1} maxLength={300} aria-label={`Question ${i+1} prompt`} placeholder="What would you like to ask?" value={q.prompt} onChange={e=>modify(i,{prompt:e.target.value})}/>
-              {q.type==='choice'&&q.options&&<>
-                {q.options.map((v,j,a)=><div className="ub-choice" key={j}>
-                  <input value={v} id={'ub-'+q.id+'-'+j} maxLength={150} aria-label={`Question ${i+1}, choice ${j+1}`} placeholder={'Choice '+(j+1)} onChange={e=>modify(i,{options:a.map((old,k)=>j===k?e.target.value:old)})}/>
-                  <Button tone="ghost" disabled={a.length<=2} aria-label={'Remove choice '+(j+1)} onClick={()=>modify(i,{options:a.filter((_,k)=>k!==j)})}><X/></Button>
-                </div>)}
-                {q.options.length<10&&<div><Button className="ub-more" tone="ghost" onClick={()=>{modify(i,{options:[...q.options!,'']});focus(q.id+'-'+q.options!.length)}}><Plus/>Add choice</Button></div>}
-              </>}
-            </section>)}
-            <div className="between">
-              <Button tone="soft" disabled={d.questions.length>=15} onClick={()=>{const q=question();edit({questions:[...d.questions,q]});focus(q.id)}}><Plus/>Add question</Button>
-              <span className="muted">{d.questions.length} of 15 questions</span>
-            </div>
-          </div>}
-          {step===2&&<div className="ub-fields">
-            <div className="ub-ledger">
-              <label className="field">Participants (1–200)<input type="text" inputMode="numeric" id="ub-capacity" maxLength={3} value={d.capacity} onChange={e=>edit({capacity:e.target.value})}/></label>
-              <span>×</span><label className="field">TAZ per person<input type="text" inputMode="decimal" id="ub-reward" maxLength={12} value={d.reward} onChange={e=>edit({reward:e.target.value.replace(',','.')})}/></label>
-              <span>=</span><div className="field">Maximum rewards<b>{budget?money(budget):'—'}</b></div>
-            </div>
-            {env.mode!=='sandbox'&&<p>Allow extra testnet funds for transaction fees. Publishing does not reserve funds.</p>}
-            <div className="ub-pair">
-              <div className="between"><h3>Schedule</h3><span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></div>
-              {dates('closes','Submissions close')}
-              <label className="field">Claims open<select value={d.starts} onChange={e=>edit({starts:e.target.value as Draft['starts']})}>
-                <option value="close">When submissions close</option>
-                <option value="later">At a later time</option>
-                <option value="now">Immediately</option>
-              </select></label>
-              {d.starts==='later'&&dates('opens','First claim')}
-              {dates('expires','Tickets expire')}
-            </div>
-            <p className="muted">{d.starts==='now'?'Immediate claims can make submissions easier to match to payouts by time.':'Opening claims together helps reduce timing clues.'}</p>
-            <div className="field ub-memo">
-              <label className="row"><input role="switch" type="checkbox" checked={d.memoTest} onChange={e=>edit({memoTest:e.target.checked})}/>Offer an optional wallet memo test</label>
-              <p className="muted">Participants can report a phrase from the memo after payment.</p>
-            </div>
-            <p>You can’t change the questions or reward after publishing.</p>
-          </div>}
-          {error&&<div className="ub-error"><Notice kind="error">{error}</Notice></div>}
-          <div className="between ub-foot">
-            {step?<Button tone="ghost" onClick={()=>go(step-1)}><ArrowLeft/>Back</Button>:<Button tone="ghost" onClick={()=>location.hash='#studio'}>All studies</Button>}
-            <Button busy={busy} type="submit">{step===2?<><Check/>Publish study</>:<>{steps[step+1]}<ArrowRight/></>}</Button>
-          </div>
-        </fieldset>
-      </form>
-      <aside className="ub-aside">
-        <h3><Eye size={18}/>Participant preview</h3>
-        <div className="ub-scroll" ref={paper} tabIndex={0} aria-label="Participant preview">{summary}</div>
-      </aside>
-    </div>
-    {replace!==undefined && <Modal title="Replace the brief and questions?" onClose={()=>setReplace(undefined)}>
-      <div className="stack"><p>Your dates and reward settings will stay the same.</p>
-        <div className="row"><Button tone="danger" onClick={()=>{edit(template(replace));setReplace(undefined);focus('title')}}>Replace</Button>
-        <Button tone="soft" onClick={()=>setReplace(undefined)}>Keep editing</Button></div></div>
-    </Modal>}
-    {preview&&<Modal title="Participant preview" onClose={()=>setPreview(false)}>{summary}</Modal>}
     {discard&&<Modal title="Discard this draft?" onClose={()=>setDiscard(false)}>
       <div className="stack"><p>This removes the draft from this device. Published studies won’t change.</p>
         <div className="row"><Button tone="danger" onClick={()=>{
@@ -367,4 +380,3 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
     </Modal>}
   </div>
 }
-
