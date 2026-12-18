@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Download, RefreshCw, Wallet } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, CircleAlert, CircleSlash, Copy, Download, RefreshCw, Wallet } from 'lucide-react'
 import type { Env, Fund, Payment, PaymentState, Treasury as Ledger } from '../shared/types'
 import { api, Button, copy, Empty, Intro, Modal, money, Notice, saveJSON, when } from './ui'
 import './treasury.css'
@@ -12,7 +12,9 @@ const labels: Record<PaymentState, string> = {
 const shortAddress = (address: string) =>
   address.length > 16 ? address.slice(0, 8) + '…' + address.slice(-6) : address
 const message = (err: unknown) => err instanceof Error ? err.message : 'Could not reach the treasury.'
+const share = (n: number, of: number) => of > 0 ? Math.min(100, 100 * n / of) + '%' : '0%'
 
+// Turned guilloche rosette, engraved into the ticket and the payment slip.
 function Seal() {
   return <svg className="tr-seal" viewBox="-110 -110 220 220" fill="none" stroke="currentColor" aria-hidden>
     {Array.from({length: 54}, (_, i) =>
@@ -29,27 +31,38 @@ function Seal() {
   </svg>
 }
 
+// The state is a word beside the amount. The two states that need a person also carry an icon.
+function State({state}: {state: PaymentState}) {
+  const Icon = state === 'review' ? CircleAlert : state === 'failed' ? CircleSlash : state === 'confirmed' ? Check : null
+  return <span className={'tr-state tr-' + state}>{Icon && <Icon aria-hidden/>}{labels[state]}</span>
+}
+
 function Budget({ledger, funds}: {ledger: Ledger, funds: Fund[]}) {
   const ceiling = funds.reduce((n,f) => n + f.reward * f.capacity, 0)
   const confirmed = funds.reduce((n,f) => n + f.reward * f.confirmed, 0)
   const pending = funds.reduce((n,f) => n + f.reward * (f.claimed - f.confirmed), 0)
+  const open = funds.reduce((n,f) => n + f.reward * Math.max(0, f.capacity - f.claimed), 0)
   const balance = ledger.balance == null ? 'Unavailable' : money(ledger.balance)
-  return <section className="tr-note" aria-label="Study budget and wallet">
-    <div className="tr-limit">
-      <span>Reward budget</span>
-      <strong className={money(ceiling).length > 12 ? 'tr-long' : ''}>{money(ceiling)}</strong>
-      <div className="tr-split">
-        <span>Confirmed <b>{money(confirmed)}</b></span>
-        <span>Pending <b>{money(pending)}</b></span>
+  const sandbox = ledger.mode === 'sandbox'
+  return <div className="tr-ticket">
+    <section className="tr-note" aria-label="Study budget and wallet">
+      <div className="tr-limit">
+        <span className="tr-caption">{sandbox ? 'Simulated reward budget' : 'Testnet reward budget'}</span>
+        <strong className={money(ceiling).length > 12 ? 'tr-long' : ''}>{money(ceiling)}</strong>
+        <dl className="tr-split">
+          <div><dt>Confirmed</dt><dd>{money(confirmed)}</dd></div>
+          <div><dt>Pending</dt><dd>{money(pending)}</dd></div>
+          <div><dt>Unclaimed</dt><dd>{money(open)}</dd></div>
+        </dl>
       </div>
-    </div>
-    <Seal/>
-    <div className="tr-wallet">
-      <span className="row"><Wallet size={19}/>{ledger.mode === 'sandbox' ? 'Simulated' : 'Testnet'} wallet</span>
-      <strong className={balance.length > 12 ? 'tr-long' : ''}>{balance}</strong>
-      <p>Shared across all studies. Budgets exclude fees.</p>
-    </div>
-  </section>
+      <Seal/>
+      <div className="tr-wallet">
+        <span className="tr-caption"><Wallet aria-hidden/>{sandbox ? 'Simulated' : 'Testnet'} wallet</span>
+        <strong className={balance.length > 12 ? 'tr-long' : ''}>{balance}</strong>
+        <p>Shared across all studies. Budgets exclude fees.</p>
+      </div>
+    </section>
+  </div>
 }
 
 function Reference({title, value}: {title:string, value:string}) {
@@ -80,12 +93,10 @@ function PaymentDetails({p, demo, example, busy, blocked, error, outcome, act, c
     <div className="tr-detail stack">
       <div className={'tr-slip tr-slip-' + p.state}>
         <Seal/>
-        <b>{demo ? 'Simulated transfer' : 'Zcash Testnet'}</b>
-        <div className="between">
-          <strong>{money(p.amount)}</strong>
-          <span className={'tr-stamp tr-' + p.state}>{labels[p.state]}</span>
-        </div>
+        <b>{demo ? 'Simulated transfer' : 'Zcash testnet transfer'}</b>
+        <strong>{money(p.amount)}</strong>
         <p>{p.title} {example && <span className="chip">Example</span>}</p>
+        <span className={'tr-stamp tr-' + p.state}>{labels[p.state]}</span>
       </div>
       <Reference title={demo ? 'Simulated destination' : 'Testnet destination'} value={p.address}/>
       <Reference title="Payment ID" value={p.id}/>
@@ -107,7 +118,7 @@ function PaymentDetails({p, demo, example, busy, blocked, error, outcome, act, c
       {error && <Notice kind="error">{error}</Notice>}
       <div className="tr-actions row">
         <Button tone="soft" onClick={close}>{p.state === 'confirmed' ? 'Done' : 'Close'}</Button>
-        {(send || lookup) && <Button busy={busy} disabled={blocked || busy} onClick={()=>act(send ? 'approve' : 'reconcile')}>
+        {(send || lookup) && <Button tone={send ? 'sun' : 'ink'} busy={busy} disabled={blocked || busy} onClick={()=>act(send ? 'approve' : 'reconcile')}>
           {send ? <ArrowUpRight/> : <RefreshCw/>}
           {send ? (p.state === 'failed' ? 'Retry payment' : demo ? 'Approve simulation' : 'Approve payment')
             : p.state === 'review' ? 'Reconcile payment' : 'Check confirmation'}
@@ -131,31 +142,33 @@ function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
     finally { setBusy(false) }
   }
   const rate = f.confirmed && f.memoTest ? (100 * f.acknowledged / f.confirmed).toLocaleString('en', {maximumFractionDigits:1}) + '%' : '—'
+  const stages = [['claimed','Claimed'], ['submitted','Submitted'], ['confirmed','Confirmed']] as const
   return <article className="tr-fund">
     <div className="tr-terms">
       <h3>{f.title} {f.example && <span className="chip">Example</span>}</h3>
-      <p>{f.capacity} × {money(f.reward)} · Budget <b>{money(f.capacity*f.reward)}</b></p>
-      <p>{f.closed && 'Enrollment closed. '}Claims {f.claimOpens > Date.now() ? 'open ' + when(f.claimOpens) + ' and ' : ''}
+      <p className="tr-reward"><span className="tr-coin">{money(f.capacity*f.reward)}</span>
+        <span>{f.capacity} {f.capacity === 1 ? 'place' : 'places'} at {money(f.reward)}</span></p>
+      <p className="muted">{f.closed && 'Enrollment closed. '}Claims {f.claimOpens > Date.now() ? 'open ' + when(f.claimOpens) + ' and ' : ''}
         {f.claimExpires > Date.now() ? 'close' : 'closed'} {when(f.claimExpires)}</p>
-      <Button tone="ghost" busy={busy} onClick={download}><Download/>Finance JSON</Button>
-      {err && <Notice kind="error">{err}</Notice>}
     </div>
-    <dl className="tr-bars">
-      {(['claimed','submitted','confirmed'] as const).map(key=><div key={key}>
-        <dt>{key === 'claimed' ? 'Claimed' : key === 'submitted' ? 'Submitted' : 'Confirmed'}</dt>
-        <dd>
-          <svg aria-hidden width="100%" height="14">
-            <rect width="100%" height="14" fill="#edebe3"/>
-            <rect width={100 * f[key] / f.capacity + '%'} height="14" fill={key==='confirmed' ? '#64904a' : key==='claimed' ? '#edc22e' : '#828fce'}/>
-          </svg>
-          <b>{f[key]} <span>/ {f.capacity}</span></b>
-        </dd>
-      </div>)}
-    </dl>
+    <div className="tr-progress">
+      <div className="tr-meter" aria-hidden="true">
+        {stages.map(([key]) => <i key={key} className={'tr-m-' + key} style={{width: share(f[key], f.capacity)}}/>)}
+      </div>
+      <dl className="tr-counts">
+        {stages.map(([key, name]) => <div key={key} className={'tr-m-' + key}>
+          <dt>{name}</dt><dd>{f[key]}<span> of {f.capacity}</span></dd>
+        </div>)}
+      </dl>
+    </div>
     <div className="tr-memo">
       <b>Memo returns</b>
       <strong>{f.memoTest ? rate : 'Off'}</strong>
-      {f.memoTest && <p>{f.confirmed ? `${f.acknowledged} of ${f.confirmed} confirmed` : 'No confirmed payments'}</p>}
+      {f.memoTest && <p className="muted">{f.confirmed ? `${f.acknowledged} of ${f.confirmed} confirmed` : 'No confirmed payments'}</p>}
+    </div>
+    <div className="tr-export">
+      <Button tone="soft" busy={busy} onClick={download}><Download/>Finance JSON</Button>
+      {err && <Notice kind="error">{err}</Notice>}
     </div>
   </article>
 }
@@ -251,9 +264,9 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
           <option value="">All studies</option>
           {ledger?.funds.map(f=><option key={f.id} value={f.id}>{f.example ? 'Example · ' : ''}{f.title} · {f.id.slice(-6)}</option>)}
         </select>
-        <div aria-hidden="true"><span>{filterName}</span>{filter && <span>· {filter.id.slice(-6)}</span>}</div>
+        <div aria-hidden="true"><span>{filterName}</span>{filter && <span>· {filter.id.slice(-6)}</span>}<ChevronDown/></div>
       </div>
-      <Button tone="ghost" busy={refreshing} disabled={!!working} onClick={()=>refresh(true)}><RefreshCw/>Refresh</Button>
+      <Button tone="soft" className="tr-refresh" busy={refreshing} disabled={!!working} onClick={()=>refresh(true)}><RefreshCw/><span>Refresh</span></Button>
     </div>}>
       {demo ? 'Simulated payments only. No funds move.' : 'Shielded testnet payments only.'}
     </Intro>
@@ -262,8 +275,11 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
     {ledger && <>
       <Budget ledger={ledger} funds={funds}/>
       <section className="tr-queue">
-        <div className="between tr-heading">
-          <h2>Payments</h2>
+        <div className="tr-heading">
+          <div>
+            <h2>Payments</h2>
+            <p className="muted">{demo ? 'Approving a payment here simulates the transfer.' : 'Approving a payment here sends shielded testnet funds.'}</p>
+          </div>
           <div className="tr-switch ui-toggle">
             <button aria-pressed={!paid} onClick={()=>setPaid(false)}>Open <span>{pending.length}</span></button>
             <button aria-pressed={paid} onClick={()=>setPaid(true)}>Confirmed <span>{payments.length-pending.length}</span></button>
@@ -276,15 +292,14 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
             : 'Select Confirmed to see transaction IDs and block heights.'}
         </Empty> : <ul>
           <li className="tr-columns" aria-hidden="true">
-            <span>Study &amp; payment</span><span>Destination</span><span>Amount</span><span>Status</span>
+            <span>Study and payment</span><span>{demo ? 'Simulated destination' : 'Testnet destination'}</span><span>Amount</span>
           </li>
-          {visible.map(p=><li key={p.id}>
+          {visible.map(p=><li key={p.id} className={'tr-row tr-row-' + p.state}>
             <div className="tr-study"><b>{p.title}</b> {examples.has(p.policy) && <span className="chip">Example</span>}
               <p className="muted">Payment …{p.id.slice(-6)}</p></div>
             <code>{shortAddress(p.address)}</code>
-            <b className="tr-amount">{money(p.amount)}</b>
-            <span className={'tr-stamp tr-' + p.state}>{labels[p.state]}</span>
-            <Button tone={['queued','failed','review'].includes(p.state) ? 'ink' : 'soft'} disabled={!!working}
+            <div className="tr-sum"><b className="tr-amount">{money(p.amount)}</b><State state={p.state}/></div>
+            <Button tone={p.state === 'queued' || p.state === 'failed' ? 'sun' : p.state === 'review' ? 'ink' : 'soft'} disabled={!!working}
               onClick={()=>{setSelected(p.id);setIssue('');setOutcome('')}}>
               {p.state === 'submitted' ? 'Check' : p.state === 'confirmed' || p.state === 'processing' ? 'View' : 'Review'}
               <ArrowUpRight/>
@@ -292,22 +307,24 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
           </li>)}
         </ul>}
       </section>
-      <section className="stack tr-studies">
-        <div className="between tr-heading">
-          <h2>Study funds</h2>
+      <section className="tr-studies">
+        <div className="tr-heading">
+          <div>
+            <h2>Study funds</h2>
+            <p className="muted">{demo ? 'Simulated budgets. Finance files hold no real transactions.' : 'Testnet budgets. Finance files list testnet transaction IDs.'}</p>
+          </div>
           {!!funds.length && <details>
             <summary>Reading the report</summary>
-            <p>Each bar uses the full study capacity. Submitted includes confirmed payments. Memo returns show how many confirmed payments received an optional acknowledgement. A missing reply tells us nothing about delivery.</p>
+            <p>The bar uses the full study capacity. Submitted includes confirmed payments. Memo returns show how many confirmed payments received an optional acknowledgement. A missing reply tells us nothing about delivery.</p>
             <p>Keep finance files private. They include transaction IDs and mask destination addresses.</p>
           </details>}
         </div>
-        {funds.length ? <>
+        {funds.length ? <div className="tr-funds">
           {funds.map(f=><FundCard key={f.id} fund={f} demo={demo}/>)}
-        </> : <Empty title="No study funds yet">Publish a study in Research Studio to set its reward budget.</Empty>}
+        </div> : <Empty title="No study funds yet">Publish a study in Research Studio to set its reward budget.</Empty>}
       </section>
       {detail && <PaymentDetails p={detail} demo={demo} example={examples.has(detail.policy)} outcome={outcome}
         busy={working === selected} blocked={!!stale} error={issue || stale} act={act} close={()=>setSelected('')}/>}
     </>}
   </div>
 }
-
