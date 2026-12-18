@@ -2,6 +2,7 @@ import {useState,useEffect} from 'react'
 import {ChevronDown, ChevronLeft, Download, Send, MessagesSquare} from 'lucide-react'
 import {api, Button, Empty, Intro, Notice, saveJSON, when} from './ui'
 import type {Study,Thread,Answers,Question} from '../shared/types'
+export {Quotation} from './Field'
 
 type Report = {study:Study,answers:Answers[]}
 const countLabel = (count:number,label:string)=>count+' '+label+(count===1?'':'s')

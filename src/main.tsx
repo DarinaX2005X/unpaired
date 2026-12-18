@@ -9,6 +9,7 @@ import Treasury from './Treasury'
 import Participant from './Participant'
 import Builder from './Builder'
 import Home from './Home'
+import {Field} from './Field'
 
 function Login({env,done}:{env:Env,done:(env:Env)=>void}){
   const [busy,setBusy]=useState(false)
@@ -70,7 +71,7 @@ function Shell(){
     window.addEventListener('hashchange',sync)
     return ()=>window.removeEventListener('hashchange',sync)
   },[])
-  if(!env) return <main className="ui-page">{error?<Notice kind="error">{error} <button className="link" onClick={()=>location.reload()}>Retry</button></Notice>:<p role="status">Opening Unpaired…</p>}</main>
+  if(!env) return <main className="ui-page"><Field/>{error?<Notice kind="error">{error} <button className="link" onClick={()=>location.reload()}>Retry</button></Notice>:<p role="status">Opening Unpaired…</p>}</main>
   const research=env.role==='research'
   const sandbox=env.mode==='sandbox'
   const parts=(hash.slice(1)||(research?'home':'treasury')).split('/')
@@ -92,7 +93,9 @@ function Shell(){
     setHash('#admin')
     location.replace('#admin')
   }
+  const money=!research||page==='claim'||page==='receipt'
   return <>
+    {!home&&<Field key={money?'sun':'sky'} tone={money?'sun':'sky'}/>}
     <header className="ui-head"><div className="ui-bar">
       {participant?<Logo/>:research?<a href="#home" className="ui-brand"><Logo/></a>:
         <a href={env.researchUrl+'/#home'} target="_blank" rel="noopener noreferrer" className="ui-brand"><Logo/></a>}
@@ -101,11 +104,11 @@ function Shell(){
           <a href={env.researchUrl+'/#studio'} target="_blank" rel="noopener noreferrer">Studio <ArrowUpRight/></a>}
         {!research?<a href="#treasury" aria-current={treasury?'page':undefined}>Treasury</a>:
           <a href={env.treasuryUrl+'/#treasury'} target="_blank" rel="noopener noreferrer">Treasury <ArrowUpRight/></a>}
-        {sandbox?(research?<a className="ui-sample" href="#try">Try a study <ArrowRight/></a>:
+        {sandbox?(research?<a className="ui-sample" href="#try">Try a study</a>:
           <a className="ui-sample" href={env.researchUrl+'/#try'} target="_blank" rel="noopener noreferrer">Try a study <ArrowUpRight/></a>):
           env.admin?<button onClick={logout}>Sign out</button>:!login&&<a href="#admin">Sign in</a>}
-      </nav>}
-      <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<b>Zcash Testnet</b>}</div>
+      </nav>||<span/>}
+      <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<><b>Zcash testnet</b><span>No real funds</span></>}</div>
     </div></header>
     <main className={home||participant?'ui-wide':'ui-page'}>
       {participant?<Participant {...props}/>:home?<Home {...props}/>:demo?<Sample/>:login?
