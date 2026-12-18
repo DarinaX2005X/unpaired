@@ -1,0 +1,157 @@
+/* Findings on a study: what the answers show, how many people, and in whose words */
+.rf-findings{margin-bottom:clamp(28px,5vh,44px)}
+.rf-head{margin-bottom:14px}
+.rf-head h2{font-size:clamp(22px,1.9vw,28px)}
+.rf-head .ui-btn{text-decoration:none}
+.rf-empty{font-size:17px;max-width:62ch;color:var(--sub)}
+.rf-list{display:grid;gap:14px}
+.rf-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 28px;align-items:start;padding:clamp(20px,2.4vw,30px);border-radius:28px;background:linear-gradient(108deg,#ffffffe0,#ffffff7a);box-shadow:inset 0 1px 1px #fff,0 1px 2px #3b527c30,0 10px 28px #1a347b0f}
+.rf-main{min-width:0}
+.rf-card h3{font-size:clamp(19px,1.6vw,23px);line-height:1.28;letter-spacing:-.03em;max-width:54ch}
+.rf-measure{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 18px;margin-top:16px}
+.rf-measure b{font-size:30px;line-height:1;font-weight:690;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rf-measure small{grid-column:1/-1;color:var(--sub);font-size:14px;max-width:70ch}
+.rf-said{display:grid;gap:8px;margin-top:16px}
+:is(.rf-said,.rr-quotes,.rf-quote) blockquote{margin:0;font-size:17px;line-height:1.45;letter-spacing:-.015em;color:var(--ink);white-space:pre-wrap;text-wrap:pretty}
+:is(.rf-said,.rr-quotes,.rf-quote,.rf-pool) :is(blockquote,span:first-child)::before{content:"“"}
+:is(.rf-said,.rr-quotes,.rf-quote,.rf-pool) :is(blockquote,span:first-child)::after{content:"”"}
+.rf-said details blockquote{margin-top:8px}
+.rf-status{display:flex;align-items:flex-start;gap:9px;margin-top:16px;font-size:16px;color:var(--sub)!important;max-width:70ch}
+.rf-status b{color:var(--ink)}
+:is(.rf-status,.rr-said)>svg{width:19px;height:19px;flex:none;margin-top:2px}
+.rf-fixed{color:var(--green)!important}
+.rf-persists{color:var(--red)!important}
+.rf-actions{flex-wrap:nowrap;justify-content:flex-end}
+.rf-actions .ui-btn{text-decoration:none}
+
+/* One cell per person who answered. Filled cells are the people the finding counts. */
+.rf-units{--cell:14px;display:grid;gap:4px;width:fit-content}
+.rf-units span{width:var(--cell);height:var(--cell);border-radius:4px;background:#d6e1f7;box-shadow:inset 0 1px 2px #1a347b1f}
+.rf-units .rf-on{background:linear-gradient(150deg,#2a427f,#0e1c45);box-shadow:inset 0 1px 1px #6f86bd,0 1px 2px #14264a40}
+.rf-blue .rf-on{background:linear-gradient(150deg,#3d6cf0,#1a3fae);box-shadow:inset 0 1px 1px #9cb6ff,0 1px 2px #1a3fae40}
+.rf-units.rf-bar{display:block;width:min(100%,320px);height:14px;border-radius:10px;background:#d6e1f7;overflow:hidden}
+.rf-units.rf-bar span{display:block;height:100%;width:auto;border-radius:10px;background:linear-gradient(90deg,#2a427f,#0e1c45)}
+.rf-blue.rf-bar span{background:linear-gradient(90deg,#3d6cf0,#1a3fae)}
+
+/* Finding editor */
+.ui-modal:has(.rf-editor){width:min(640px,94vw)}
+.rf-editor fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:12px}
+.rf-editor legend{padding:0;margin-bottom:10px;font-size:14px;font-weight:640;color:var(--sub)}
+.rf-editor textarea{min-height:5.2em}
+.rf-editor select{padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23204bbe' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"),linear-gradient(170deg,#ffffffe8,#ffffffb5);background-repeat:no-repeat;background-position:right 16px center,0 0;background-size:18px,auto}
+.rf-values{display:grid;gap:4px}
+.rf-values label{flex-wrap:nowrap;align-items:flex-start;gap:12px;padding:8px 4px;font-size:16px;color:var(--ink);cursor:pointer}
+.rf-values input{margin-top:1px}
+.rf-live{font-size:16px;color:var(--sub)!important}
+.rf-live b{color:var(--ink);font-size:19px}
+.rf-hand{gap:10px;font-weight:600;color:var(--sub)}
+.rf-hand input{width:4.4em;text-align:center;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.rf-quote{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:12px 6px 12px 16px;border-radius:18px;background:#ffffffb3;box-shadow:var(--soft)}
+.rf-quote .ui-btn{width:38px;min-height:38px}
+.rf-pool{display:grid;gap:4px;max-height:260px;overflow:auto;padding:2px;margin:-2px}
+.rf-pool button{display:grid;gap:3px;text-align:left;padding:11px 14px;border-radius:16px;background:#ffffff8c;transition:background .15s}
+.rf-pool button:hover{background:#fff}
+.rf-pool span{font-size:15px;line-height:1.4;color:var(--ink)}
+.rf-pool small{font-size:13px;color:var(--faint)}
+.rf-editor .link svg{width:18px;height:18px}
+
+/* Studio entries into the round comparison */
+.rs-showcase,.rs-round{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 24px;text-decoration:none;color:var(--ink);border-radius:26px;transition:transform .2s,box-shadow .2s}
+.rs-showcase{padding:20px 26px;margin:0 0 22px;background:linear-gradient(112deg,#ffffffeb,#dfe8ffb0);box-shadow:inset 0 1px 1px #fff,0 1px 2px #3b527c30,0 10px 30px #1a347b12}
+.rs-begin+.rs-showcase{max-width:900px;margin:-30px auto 40px}
+.rs-showcase b,.rs-round b{display:block;font-size:19px;font-weight:660;letter-spacing:-.025em}
+.rs-showcase span span,.rs-round span span{display:block;margin-top:4px;font-size:15px;color:var(--sub);max-width:68ch;white-space:normal}
+.rs-showcase>svg{width:24px;height:24px;color:var(--action)}
+.rs-round{padding:18px 24px;margin-bottom:22px;background:linear-gradient(112deg,#ffffffe6,#ffffff80);box-shadow:var(--soft)}
+.rs-round-go{display:inline-flex;align-items:center;gap:8px;font-weight:650;font-size:15px;color:var(--action);white-space:nowrap}
+.rs-round-go svg{width:18px;height:18px}
+.rs-quote-it{margin:-8px 0 18px;min-height:40px;font-size:14px;padding:0 16px}
+.rs-quote-it svg{width:17px;height:17px}
+@media(hover:hover){
+  :is(.rs-showcase,.rs-round):hover{transform:translateY(-2px);box-shadow:inset 0 1px 1px #fff,0 0 0 2px #93acf3,0 12px 30px #1a347b14}
+}
+
+/* Two rounds compared */
+.rr{overflow-wrap:anywhere}
+.rr p{color:var(--sub)}
+.rr-change{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;gap:18px clamp(18px,3vw,40px);padding:clamp(20px,2.6vw,30px) clamp(22px,3vw,36px);margin-bottom:18px;border-radius:30px;background:var(--surface);box-shadow:var(--lift)}
+.rr-when b{display:block;font-size:20px;font-weight:680;letter-spacing:-.03em}
+.rr-when span{display:block;font-size:14px;color:var(--sub);margin-top:2px}
+.rr-when:last-child{text-align:right}
+.rr-note{text-align:center}
+.rr-note h2{font-size:clamp(19px,1.6vw,22px)}
+.rr-note p{margin-top:6px;font-size:clamp(17px,1.45vw,20px);line-height:1.42;color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
+.rr-moment{padding:clamp(24px,3.4vw,46px);margin-bottom:18px;border-radius:32px;background:linear-gradient(160deg,#ffffffef,#ffffffad);box-shadow:inset 0 1px 1px #fff,0 2px 4px #1a347b12,0 20px 50px #1a347b17}
+.rr-moment h2{font-size:clamp(24px,2.5vw,36px);line-height:1.15;max-width:32ch}
+.rr-what{margin-top:10px;font-size:16px;max-width:72ch}
+.rr-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"before middle after" "said . verdict";align-items:end;gap:20px clamp(18px,4vw,64px);margin-top:clamp(24px,4vh,40px)}
+.rr-side{display:grid;gap:12px;align-content:end}
+.rr-side-before{grid-area:before}
+.rr-side-after{grid-area:after}
+.rr-middle{grid-area:middle;align-self:center}
+.rr-round{font-size:15px;font-weight:660;color:var(--sub)}
+.rr-big{font-size:clamp(56px,6.4vw,96px);line-height:.92;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rr-big small{font-size:.34em;font-weight:620;letter-spacing:-.02em;color:var(--sub)}
+.rr-side-after .rr-big{color:#1d45c4}
+.rr-moment .rf-units{--cell:clamp(14px,1.75vw,22px);gap:5px}
+.rr-moment .rf-units span{border-radius:6px}
+.rr-none{font-size:17px;padding-bottom:6px}
+.rr-shift{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:30px;font-weight:660;font-size:15px;color:var(--ink)!important;background:#eef3ff;box-shadow:var(--soft);white-space:nowrap}
+.rr-shift svg{width:18px;height:18px;color:var(--action)}
+.rr-arrow{width:28px;height:28px;color:var(--faint)}
+.rr-quotes{grid-area:said;align-self:start;display:grid;gap:10px;margin-top:6px}
+.rr-verdict{grid-area:verdict;align-self:start;display:grid;gap:12px;justify-items:start;margin-top:6px}
+.rr-plain .rr-verdict,.rr-other .rr-verdict{margin-top:10px}
+.rr-said{display:flex;align-items:flex-start;gap:9px;font-size:18px;font-weight:650;letter-spacing:-.02em}
+.rr-ask{font-size:18px;font-weight:650;color:var(--ink)!important}
+.rr-plain,.rr-later{margin-top:clamp(26px,4vh,40px)}
+.rr-plain>h2,.rr-later>h2{font-size:clamp(21px,1.8vw,26px);margin-bottom:6px}
+.rr-other{padding:14px 0}
+.rr-other h3{font-size:19px;max-width:60ch}
+.rr-other p{margin-top:4px}
+.rr-later>.ui-btn{margin-top:8px;text-decoration:none}
+.rr-empty{margin:10px 0 0;font-size:17px}
+.rr-questions{margin-top:clamp(30px,5vh,48px);padding:var(--inset,clamp(22px,3vw,40px));border-radius:30px;background:var(--surface);box-shadow:var(--lift)}
+.rr-questions>.between{margin-bottom:8px}
+.rr-questions>.between h2{font-size:clamp(21px,1.8vw,26px)}
+.rr-key{display:flex;gap:18px;font-size:14px;font-weight:620;color:var(--sub)}
+.rr-key span{display:inline-flex;align-items:center;gap:7px}
+.rr-key span::before{content:"";width:16px;height:10px;border-radius:5px;background:var(--bar)}
+.rr-q{display:grid;gap:8px;padding:clamp(18px,3vh,26px) 0 4px}
+.rr-q h3{font-size:clamp(18px,1.5vw,21px)}
+.rr-q>p{font-size:15px}
+.rr-average{font-size:16px!important}
+.rr-average b{font-size:21px;color:var(--ink);font-variant-numeric:tabular-nums}
+.rr-text a{font-weight:620}
+.rr-rows{display:grid;gap:10px;margin-top:6px}
+.rr-row{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);align-items:center;gap:20px}
+.rr-scale .rr-row{grid-template-columns:2ch minmax(0,1fr)}
+.rr-scale .rr-label{font-weight:650;font-variant-numeric:tabular-nums}
+.rr-label{font-size:16px;line-height:1.35;color:var(--ink)}
+.rr-bars{display:grid;gap:4px}
+.rr-bar{display:grid;grid-template-columns:minmax(0,1fr) 3ch;align-items:center;gap:12px;font-size:15px;font-weight:660;font-variant-numeric:tabular-nums;text-align:right;color:var(--ink)}
+.rr-track{height:11px;border-radius:8px;background:#dfe7f8;box-shadow:inset 0 1px 2px #1a347b17;overflow:hidden}
+.rr-track div{height:100%;border-radius:8px;background:var(--bar)}
+.rr-before{--bar:linear-gradient(90deg,#b8cbf7,#8fa9ec)}
+.rr-after{--bar:linear-gradient(90deg,#3a67e8,#1d45b8)}
+.rr-absent{color:var(--faint);grid-column:1/-1;text-align:left}
+.rr-fine{display:grid;gap:8px;margin-top:clamp(24px,4vh,36px)}
+.rr-fine p{font-size:15px;max-width:72ch}
+
+@media(max-width:760px){
+  .rf-card{grid-template-columns:minmax(0,1fr)}
+  .rf-actions{justify-content:flex-start}
+  .rf-head>.row{width:100%}
+  .rf-head>.row>*{flex:1 1 auto}
+  .rs-showcase,.rs-round{grid-template-columns:minmax(0,1fr);padding:18px 20px}
+  .rs-begin+.rs-showcase{margin:-20px 0 34px}
+  .rr-change{grid-template-columns:1fr 1fr}
+  .rr-note{grid-column:1/-1;grid-row:2;text-align:left}
+  .rr-pair{grid-template-columns:1fr 1fr;grid-template-areas:"before after" "middle middle" "said said" "verdict verdict";gap:18px 16px}
+  .rr-middle{justify-self:start}
+  .rr-big{font-size:54px}
+  .rr-moment{padding:22px 20px;border-radius:26px}
+  .rr-moment .rf-units{--cell:16px;grid-template-columns:repeat(6,var(--cell))!important}
+  .rr-questions{padding:20px;border-radius:24px}
+  .rr-row:not(.rr-scale .rr-row){grid-template-columns:minmax(0,1fr);gap:6px}
+}

@@ -1,5 +1,5 @@
 import {useState,useEffect} from 'react'
-import {ChevronDown, ChevronLeft, Download} from 'lucide-react'
+import {ChevronDown, ChevronLeft, Download, Lightbulb} from 'lucide-react'
 import {api, Button, Empty, Intro, Notice, Reply, saveJSON, when} from './ui'
 import {Quotation} from './Field'
 import type {Study,Thread,Answers,Question} from '../shared/types'
@@ -127,8 +127,10 @@ export function Results({study,threads}:{study:Study,threads:Thread[]}){
   return <Charts reports={[{study,answers:threads.map(t=>t.answers)}]}/>
 }
 export function Comparison({studies}:{studies:Study[]}){
-  const first=studies.find(s=>s.id===location.hash.split('/')[1])||studies[0]
-  const [ids,setIds]=useState(()=>first?[first,...studies.filter(s=>s.id!==first.id && s.example===first.example).slice(0,1)].map(s=>s.id):[])
+  const [,a,b]=location.hash.split('/')
+  const first=studies.find(s=>s.id===a)||studies[0]
+  const second=studies.find(s=>s.id===b && s.id!==first?.id)
+  const [ids,setIds]=useState(()=>first?[first,...(second?[second]:studies.filter(s=>s.id!==first.id && s.example===first.example).slice(0,1))].map(s=>s.id):[])
   const [reports,setReports]=useState<Report[]>()
   const [selecting,setSelecting]=useState(ids.length<2)
   const [error,setError]=useState('')
@@ -161,7 +163,7 @@ export function Comparison({studies}:{studies:Study[]}){
   </>
 }
 
-export function Responses({study,threads,update}:{study:Study,threads:Thread[],update:(t:Thread)=>void}){
+export function Responses({study,threads,update,quote}:{study:Study,threads:Thread[],update:(t:Thread)=>void,quote?:(q?:{threadId:string,text:string})=>void}){
   const [selected,setSelected]=useState('')
   const [filter,setFilter]=useState('')
   const [drafts,setDrafts]=useState<Record<string,string>>({})
@@ -194,6 +196,7 @@ export function Responses({study,threads,update}:{study:Study,threads:Thread[],u
       <div className="rs-origin">
         <Quotation/>
         {lead?<><h2>{lead.prompt}</h2><blockquote>{t.answers[lead.id]}</blockquote></>:<h2>Response {t.id.slice(0,6)}</h2>}
+        {quote&&<Button tone="soft" className="rs-quote-it" onClick={()=>quote(lead?{threadId:t.id,text:t.answers[lead.id].trim().slice(0,300).trim()}:undefined)}><Lightbulb/>{lead?'Record a finding with this answer':'Record a finding'}</Button>}
         <dl>{study.questions.filter(q=>q!==lead).map(q=><div key={q.id}><dt>{q.prompt}</dt>
           <dd>{t.answers[q.id]?t.answers[q.id]+(q.type==='rating'?' out of 5':''):'Skipped'}</dd></div>)}</dl>
       </div>

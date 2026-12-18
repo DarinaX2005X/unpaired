@@ -78,7 +78,7 @@ function Shell(){
   const page=parts[0]
   const participant=['join','pass','claim','receipt'].includes(page)
   const home=research&&page==='home'
-  const studio=research&&['studio','study','new','compare','admin'].includes(page)
+  const studio=research&&['studio','study','new','compare','rounds','admin'].includes(page)
   const treasury=!research&&['treasury','admin'].includes(page)
   const demo=research&&sandbox&&page==='try'
   const props={env,parts}

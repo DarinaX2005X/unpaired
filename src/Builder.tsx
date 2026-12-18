@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, Wallet, Presentation, File, Info, Trash2, X, ChevronDown, ChevronLeft, ChevronRight, Coins, CircleCheck, CircleDot, Ellipsis, LetterText, PenLine, SlidersHorizontal, Star} from 'lucide-react'
-import type {Env, Question, Study, Setup} from '../shared/types'
+import type {Env, Finding, Question, Study, Setup} from '../shared/types'
 import {api, Button, Edit, Menu, Modal, money, Notice} from './ui'
 import {StudyPreview} from './Participant'
 import {createPublisher, readDraft, type Outcome} from '../shared/publication.mjs'
@@ -10,6 +10,8 @@ type Brief = Pick<Setup,'title'|'intro'|'task'|'questions'>
 type Draft = Brief & {
   capacity:string; reward:string; memoTest:boolean; closes:string; starts:'now'|'close'|'later'
   opens:string; expires:string
+  // Present when this draft is the next round of an earlier study.
+  round?:{previousId:string; changeNote:string; ordinal:number}
 }
 type Props = {env:Env;parts:string[]}
 const kinds = {choice:'Single choice',rating:'Rating',text:'Written answer'} as const
@@ -52,14 +54,17 @@ function template(index:number):Brief {
 function localTime(ms:number) {
   return new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16)
 }
-function initial(env:Env,source?:Study):Draft {
+function initial(env:Env,source?:Study,findings?:Finding[]):Draft {
   const now=Date.now()
+  // A next round keeps the title and question IDs, so the two rounds line up when compared.
   const brief:Brief=source ? {
-    title:source.title.slice(0,83).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+' (copy)',intro:source.intro,task:source.task,questions:source.questions
+    title:findings?source.title:source.title.slice(0,83).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+' (copy)',intro:source.intro,task:source.task,questions:source.questions
   } : template(2)
+  const changes=findings?.filter(f=>f.status==='addressed'&&f.changeNote).map(f=>f.changeNote!.trim())
   return {...brief,capacity:String(source?.capacity??10),reward:source?(source.reward/1e8).toFixed(8).replace(/\.?0+$/,''):'0.01',
     memoTest:false,closes:localTime(now+7*day),starts:env.mode==='sandbox'?'now':'close',
-    opens:localTime(now+8*day),expires:localTime(now+14*day)}
+    opens:localTime(now+8*day),expires:localTime(now+14*day),
+    ...(source&&changes?{round:{previousId:source.id,ordinal:source.round.ordinal+1,changeNote:[...new Set(changes)].join(' ').slice(0,500)}}:{})}
 }
 function zats(amount:string) {
   if(!/^(?:\d+\.?\d{0,8}|\.\d{1,8})$/.test(amount)) return 0
@@ -78,11 +83,13 @@ function setup(d:Draft):Setup {
     })),
     reward:zats(d.reward),capacity:slots(d.capacity),memoTest:d.memoTest,closes,
     claimOpens:d.starts==='now'?0:d.starts==='close'?closes:Date.parse(d.opens),
-    claimExpires:Date.parse(d.expires)
+    claimExpires:Date.parse(d.expires),
+    ...(d.round?{round:{previousId:d.round.previousId,changeNote:d.round.changeNote.trim()}}:{})
   }
 }
 function issue(s:Setup):[number,string,string]|undefined {
   if(!s.title) return [0,'title','Give the study a title.']
+  if(s.round&&!s.round.changeNote) return [0,'change','Describe what changed since the last round.']
   if(!s.intro) return [0,'intro','Tell participants why you’re asking.']
   if(!s.task) return [0,'task','Describe the task.']
   for(const [i,q] of s.questions.entries()){
@@ -100,10 +107,11 @@ function issue(s:Setup):[number,string,string]|undefined {
 }
 export default function Builder({env,parts}:Props){
   const id=parts[1]
-  return <Load key={env.mode+':'+id} env={env} id={id}/>
+  const round=!!id&&parts[2]==='round'
+  return <Load key={env.mode+':'+id+(round?':round':'')} env={env} id={id} round={round}/>
 }
-function Load({env,id}:{env:Env;id?:string}){
-  const storage='unpaired:builder:'+env.mode+':'+(id||'new')
+function Load({env,id,round}:{env:Env;id?:string;round:boolean}){
+  const storage='unpaired:builder:'+env.mode+':'+(round?'round:'+id:id||'new')
   const [saved]=useState(()=>{
     try {
       const value=readDraft(local,storage)
@@ -115,10 +123,12 @@ function Load({env,id}:{env:Env;id?:string}){
   useEffect(()=>{
     if(start||failed) return
     let ignore=false
-    api<Study[]>('studies').then(list=>{
-      const source=list.find(s=>s.id===id)
-      if(!ignore) source?setStart(initial(env,source)):setFailed(true)
-    }).catch(()=>{if(!ignore)setFailed(true)})
+    const source=round?api<{study:Study,findings:Finding[]}>('results',{id}).then(r=>initial(env,r.study,r.findings)):
+      api<Study[]>('studies').then(list=>{
+        const study=list.find(s=>s.id===id)
+        return study&&initial(env,study)
+      })
+    source.then(draft=>{if(!ignore) draft?setStart(draft):setFailed(true)}).catch(()=>{if(!ignore)setFailed(true)})
     return ()=>{ignore=true}
   },[start,failed,id,env])
   if(failed) return <div className="stack"><Notice kind="error">Couldn’t open the original study. Check your access or choose another study.</Notice><div className="row"><Button onClick={()=>setFailed(false)}>Try again</Button><a href="#studio">All studies</a></div></div>
@@ -254,9 +264,15 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
   const dates=(field:'closes'|'opens'|'expires',label:string)=><label className="ub-date">{label}
     <input id={'ub-'+field} type="datetime-local" value={d[field]} onChange={e=>edit({[field]:e.target.value})}/>
   </label>
+  const next=d.round
   const brief=<div className="ub-step ui-enter" key="brief">
-    <div className="ub-templates"><span>Start from</span>{templates.map((label,i)=><button type="button" key={label} onClick={()=>useTemplate(i)}>{i===0?<Wallet/>:i===1?<Presentation/>:<File/>}{label}</button>)}</div>
-    <h2 className="ub-ask">What should people try?</h2>
+    {next&&<div className="ub-change">
+      <h2 className="ub-ask">What changed since round {next.ordinal-1}?</h2>
+      <Edit id="ub-change" className="ub-large" label="Describe the change in a sentence or two" limit={500} value={next.changeNote} set={changeNote=>edit({round:{...next,changeNote}})}/>
+      <p className="ub-help">Only your team sees this note. It sits between the two rounds when you compare them. Round {next.ordinal} needs new invitations, and nothing links the people who answered round {next.ordinal-1} to it.</p>
+    </div>}
+    {!next&&<div className="ub-templates"><span>Start from</span>{templates.map((label,i)=><button type="button" key={label} onClick={()=>useTemplate(i)}>{i===0?<Wallet/>:i===1?<Presentation/>:<File/>}{label}</button>)}</div>}
+    {next?<h3 className="ub-sub">What should people try?</h3>:<h2 className="ub-ask">What should people try?</h2>}
     <Edit id="ub-task" className="ub-large" label="Participant task" limit={1000} value={d.task} set={task=>edit({task})}/>
     <p className="ub-help">Participants read this before the first question. Describe one thing to do and when to stop.</p>
     <h3 className="ub-sub">Why are you asking?</h3>
@@ -315,12 +331,12 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
   </div>
   const reviewing=all||step===2
   return <div className="ub" ref={top}>
-    <h1 className="screen-reader">{copied?'Duplicate study':'New study'}</h1>
+    <h1 className="screen-reader">{d.round?'Round '+d.round.ordinal+' of '+d.title:copied?'Duplicate study':'New study'}</h1>
     <a className="ub-back" href="#studio"><ChevronLeft size={16}/>Studies</a>
     <div className="ub-mast">
       <div className="ub-name">
         <Edit id="ub-title" label="Study title" limit={90} value={d.title} set={title=>edit({title})}/>
-        <small role="status">{status?(status.startsWith('Draft')?(restored?'Local draft restored on this device':'Draft saved on this device'):status):copied?'A fresh copy with new dates, no invitations or responses, and the memo test off':'Drafts stay on this device until you publish'}</small>
+        <small role="status">{status?(status.startsWith('Draft')?(restored?'Local draft restored on this device':'Draft saved on this device'):status):d.round?'Round '+d.round.ordinal+' with new dates, new invitations and no responses yet':copied?'A fresh copy with new dates, no invitations or responses, and the memo test off':'Drafts stay on this device until you publish'}</small>
       </div>
       <div className="row ub-actions">
         <Button tone="soft" onClick={tryIt}><Eye/>Try study</Button>
@@ -337,7 +353,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
         <button type="button" className="ub-mobile ui-btn ui-soft" aria-expanded={outline} onClick={()=>showOutline(!outline)}>{all?'All steps':name}<ChevronDown/></button>
         <nav aria-label="Study setup" className={'ub-outline'+(outline?' ub-shown':'')}>
           <div className="ub-sequence">
-            <button type="button" id="ub-step-0" aria-current={!all&&step===0?'step':undefined} onClick={()=>{setAll(false);go(0)}}><span className="ub-bead"><PenLine/></span><span>Brief</span></button>
+            <button type="button" id="ub-step-0" aria-current={!all&&step===0?'step':undefined} onClick={()=>{setAll(false);go(0)}}><span className="ub-bead"><PenLine/></span><span>{d.round?'Change and brief':'Brief'}</span></button>
             {d.questions.map((q,i)=><button type="button" key={q.id} id={i===0?'ub-step-1':undefined} aria-current={!all&&step===1&&at===i?'step':undefined} onClick={()=>open(i)}>
               <span className="ub-bead">{i+1}</span><span>{q.prompt||'New question'}</span></button>)}
           </div>

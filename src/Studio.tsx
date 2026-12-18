@@ -1,14 +1,16 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import QRCode from 'qrcode'
-import { ArrowRight, Search, FilePenLine, ChevronLeft, Copy, Download, ExternalLink, Plus, Printer, RefreshCw, ChartColumn, Trash2, QrCode } from 'lucide-react'
-import type { Env, Study, Thread } from '../shared/types'
+import { ArrowRight, Search, FilePenLine, ChevronLeft, Copy, Download, ExternalLink, Plus, Printer, RefreshCw, RotateCw, ChartColumn, Trash2, QrCode } from 'lucide-react'
+import type { Env, Finding, Study, Thread } from '../shared/types'
 import { api, AppError, secret, money, when, saveJSON, copy, Button, Intro, Notice, Modal } from './ui'
 import { invitationHash } from '../shared/invitations.mjs'
 import {readDraft,readPending} from '../shared/publication.mjs'
 import { Results, Responses, Comparison, Quotation } from './Results'
+import { Findings, useFindingDialogs } from './Findings'
+import RoundsPage from './Rounds'
 import './studio.css'
 
-type Detail = {study:Study,threads:Thread[]}
+type Detail = {study:Study,threads:Thread[],findings:Finding[]}
 type Batch = {state:'issuing'|'retry',links:string[]}|{state:'ready',links:string[],invited:number}
 const batches = new Map<string,Batch>()
 const listeners = new Set<()=>void>()
@@ -71,7 +73,8 @@ function status(s:Study) {
 export default function Studio({env,parts}:{env:Env,parts:string[]}) {
   const [page,id,tab] = parts
   return <div className="rs">
-    {page==='study' && id ? <DetailPage key={id} id={id} tab={tab} env={env}/> : <Library key={page+id} env={env} compare={page==='compare'}/>}
+    {page==='study' && id ? <DetailPage key={id} id={id} tab={tab} env={env}/> :
+      page==='rounds' && id ? <RoundsPage key={id} id={id}/> : <Library key={page+id} env={env} compare={page==='compare'}/>}
   </div>
 }
 
@@ -88,6 +91,13 @@ function Library({compare,env}:{compare:boolean,env:Env}) {
   const drafts=localDrafts(env.mode,list)
   const fresh=!own.length&&!drafts.length
   const create=<Button onClick={()=>go('new')}><Plus/> New study</Button>
+  // The newest example round that follows another one tells the whole story from finding to checked change.
+  const story=examples.find(s=>s.round.previousId)
+  const showcase=story&&<a className="rs-showcase" href={'#rounds/'+story.id}>
+    <span><b>See a change checked in a second round</b>
+    <span>In this example, most people misread a wallet setting. The team renamed it, asked new people and compared the answers.</span></span>
+    <ArrowRight/>
+  </a>
   return <>
     {!fresh&&<Intro title="Research Studio" actions={<>
       {own.length>1 && <Button tone="soft" onClick={()=>go('compare')}><ChartColumn/> Compare studies</Button>}
@@ -101,11 +111,13 @@ function Library({compare,env}:{compare:boolean,env:Env}) {
         {create}
       </div>
     </section>}
+    {fresh&&showcase}
     {drafts.length>0&&<section className="rs-drafts">
       <h2>Continue on this device</h2>
       {drafts.map(d=><a key={d.href} href={d.href}><FilePenLine/><b>{d.title}</b><span>{d.pending?'Check publication':'Resume draft'} <ArrowRight/></span></a>)}
     </section>}
     {own.length>0 && <Shelf studies={own}/>}
+    {!fresh&&showcase}
     {examples.length>0 && <details className="rs-examples">
       <summary>Example studies</summary>
       <p>These responses and payments are simulated.</p>
@@ -116,14 +128,14 @@ function Library({compare,env}:{compare:boolean,env:Env}) {
 
 function localDrafts(mode:Env['mode'],studies:Study[]){
   const drafts:{title:string,href:string,pending:boolean}[]=[]
-  for(const id of ['new',...studies.map(s=>s.id)]){
+  for(const id of ['new',...studies.flatMap(s=>[s.id,'round:'+s.id])]){
     try{
       const key='unpaired:builder:'+mode+':'+id
       const draft=readDraft(localStorage,key)
       const pending=readPending(localStorage,key)
       if(draft||pending) drafts.push({
         title:String((draft as {title?:string}|null)?.title||(pending?.setup as {title?:string}|undefined)?.title||'Untitled study'),
-        href:id==='new'?'#new':'#new/'+id,pending:!!pending
+        href:id==='new'?'#new':id.startsWith('round:')?'#new/'+id.slice(6)+'/round':'#new/'+id,pending:!!pending
       })
     }catch{/* Private browsing or a malformed local draft must not block access to published studies. */}
   }
@@ -136,7 +148,7 @@ function Shelf({studies,examples=false}:{studies:Study[],examples?:boolean}) {
   const matches=studies.filter(s=>(group==='All'||(group==='Open')===(s.status==='open'))&&s.title.toLowerCase().includes(filter.toLowerCase().trim()))
   return <section className="rs-library">
     <div className="between">
-      {examples?<Button tone="soft" onClick={()=>go('compare/'+studies.at(-1)!.id)}><ChartColumn/> Compare examples</Button>:<h2>Your studies</h2>}
+      {examples?<Button tone="soft" onClick={()=>go('compare/'+studies.at(-1)!.id+(studies.length>1?'/'+studies.at(-2)!.id:''))}><ChartColumn/> Compare examples</Button>:<h2>Your studies</h2>}
       {studies.length>3&&<div className="row">
         <label className="rs-search"><Search/><input type="search" aria-label="Find a study" placeholder="Find a study" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
         <div className="ui-toggle" role="group" aria-label="Enrollment status">{['All','Open','Closed'].map(k=>
@@ -150,7 +162,7 @@ function Shelf({studies,examples=false}:{studies:Study[],examples?:boolean}) {
       return <article key={s.id} className="rs-study">
         <a href={'#study/'+s.id} className="rs-name">
           <svg viewBox="0 0 60 60" aria-hidden="true"><circle r="25" cx="30" cy="30" stroke="#c4d4f6"/><circle r="25" cx="30" cy="30" stroke="#2756d1" transform="rotate(-90 30 30)" strokeDasharray={s.responses/s.capacity*157.08+' 160'}/></svg>
-          <div><h3>{s.title}</h3><p>{status(s)} · {s.status==='closed'?'Published '+when(s.created):'Closes '+when(s.closes)}</p></div>
+          <div><h3>{s.title}</h3><p>{s.round.ordinal>1?'Round '+s.round.ordinal+' · ':''}{status(s)} · {s.status==='closed'?'Published '+when(s.created):'Closes '+when(s.closes)}</p></div>
         </a>
         <a className="rs-count" href={'#study/'+s.id+'/responses'}><b>{s.responses} of {s.capacity}</b> responses</a>
         <a className="rs-next" href={'#study/'+s.id+(links||canInvite&&!s.responses?'/invite':'/results')}>
@@ -169,6 +181,12 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
   const [confirm,setConfirm] = useState(false)
   const batch=useSyncExternalStore(subscribe,()=>batches.get(id))
   const seq=useRef(0)
+  const [recorded,setRecorded] = useState(false)
+  const dialogs=useFindingDialogs(data?.study,data?.threads??[],f=>{
+    seq.current++
+    setRecorded(true)
+    setData(prev=>prev && {...prev,findings:prev.findings.some(x=>x.id===f.id)?prev.findings.map(x=>x.id===f.id?f:x):[...prev.findings,f]})
+  })
   async function run(action:string,fn:()=>Promise<void>) {
     setPending(action);setError('')
     try {await fn()} catch(e){setError((e as Error).message)}
@@ -197,7 +215,8 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
   },[pending])
   const alert=error && <Notice kind="error">{error} <button className="link" onClick={()=>load()}>Refresh study</button></Notice>
   if(!data) return <>{alert || <p role="status">Opening study…</p>}</>
-  const {study:s,threads} = data
+  const {study:s,threads,findings} = data
+  const round=s.round
   const active=tab && Object.hasOwn(tabs,tab)?tab:batch||(!s.invited && s.status==='open')?'invite':'results'
   const open=s.status==='open'
   function replaceStudy(study:Study) {seq.current++;setData(prev=>prev && {...prev,study})}
@@ -209,13 +228,24 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
       <Button busy={pending==='report'} disabled={!!pending} onClick={()=>run('report',async()=>{
         saveJSON('study-'+id+'.json',await api('report',{id}))
       })}><Download/> Export report</Button>
-    </>}>{s.example?'Example study · ':''}{status(s)} · {s.responses} of {s.capacity} {s.capacity===1?'response':'responses'} <span className="rs-reward">{money(s.reward)} each{env.mode==='sandbox'?' · simulated':''}</span></Intro>
+    </>}>{s.example?'Example study · ':''}{round.ordinal>1?'Round '+round.ordinal+' · ':''}{status(s)} · {s.responses} of {s.capacity} {s.capacity===1?'response':'responses'} <span className="rs-reward">{money(s.reward)} each{env.mode==='sandbox'?' · simulated':''}</span></Intro>
     <nav aria-label="Study" className="rs-nav"><div className="ui-tabs">{Object.entries(tabs).map(([k,label])=>
       <a key={k} aria-current={active===k?'page':undefined} href={'#study/'+id+'/'+k}>{label}{k==='responses'&&threads.some(t=>t.messages.at(-1)?.from==='participant')&&<span className="rs-waiting" aria-label="Participant replied">{threads.filter(t=>t.messages.at(-1)?.from==='participant').length}</span>}{k==='invite' && batch && active!==k && <span> ({batch.links.length})</span>}</a>)}</div>
       {active==='results'&&<Button tone="ghost" onClick={()=>go('compare/'+id)}><ChartColumn/> Compare studies</Button>}
     </nav>
     {alert}
-    {active==='results' && <Results study={s} threads={threads}/>}
+    {active==='results' && <>
+      {round.previousId&&<a className="rs-round" href={'#rounds/'+id}>
+        <span><b>What changed since round {round.ordinal-1}</b><span>{round.changeNote}</span></span>
+        <span className="rs-round-go">Compare with round {round.ordinal-1}<ArrowRight/></span>
+      </a>}
+      {round.nextId&&<a className="rs-round" href={'#rounds/'+round.nextId}>
+        <span><b>This study ran again after a change</b><span>See whether the findings below still hold in the next round.</span></span>
+        <span className="rs-round-go">Compare the rounds<ArrowRight/></span>
+      </a>}
+      <Findings study={s} findings={findings} dialogs={dialogs} removed={fid=>{seq.current++;setData(prev=>prev && {...prev,findings:prev.findings.filter(f=>f.id!==fid)})}}/>
+      <Results study={s} threads={threads}/>
+    </>}
     {active==='invite' && (batch && batch.state!=='ready' ?
       <div className="panel stack rs-block">
         {batch.state==='issuing'?<p role="status">Registering invitations… Keep this tab open.</p>:<>
@@ -226,7 +256,8 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
       <Invitations s={s} env={env} busy={pending} batch={batch?.links}
         clear={()=>setBatch(id)}
         generate={count=>run('invite',()=>register(id,env.researchUrl,count))}/>)}
-    {active==='responses' && <Responses study={s} threads={threads} update={t=>{
+    {active==='responses' && recorded && <Notice kind="success">Finding saved. <a href={'#study/'+id+'/results'}>See it with the results</a></Notice>}
+    {active==='responses' && <Responses study={s} threads={threads} quote={q=>dialogs.record(q)} update={t=>{
       seq.current++
       setData(prev=>prev && {...prev,threads:prev.threads.map(old=>old.id===t.id?t:old)})
     }}/>}
@@ -241,10 +272,14 @@ function DetailPage({id,tab,env}:{id:string,tab?:string,env:Env}) {
         <h2>Study terms</h2>
         <dl>{Object.entries({'Published':when(s.created),'Scheduled close':when(s.closes),'Budget':money(s.capacity*s.reward),'Claims open':when(s.claimOpens),'Claim deadline':when(s.claimExpires),'Optional memo task':s.memoTest?'Included':'Off'}).map(([name,v])=>
           <div key={name} className="between"><dt>{name}</dt><dd>{v}</dd></div>)}</dl>
-        <p className="muted">Duplicate this study to change its questions or run a new cohort. The report includes written answers and aggregate counts. Review free text before sharing.</p>
-        {open && <Button tone="danger" onClick={()=>setConfirm(true)}>Close enrollment</Button>}
+        <p className="muted">Run the study again after a change to compare the two rounds, or duplicate it to start a separate study. The report includes written answers, findings and aggregate counts. Review free text before sharing.</p>
+        <div className="row">
+          <a className="ui-btn ui-soft" href={'#new/'+id+'/round'}><RotateCw/>Run again after a change</a>
+          {open && <Button tone="danger" onClick={()=>setConfirm(true)}>Close enrollment</Button>}
+        </div>
       </div>
     </div>}
+    {dialogs.dialog}
     {confirm && <Modal title="Close enrollment?" onClose={()=>!pending && setConfirm(false)}>
       <div className="stack"><p>Unused links will stop working. Anyone still taking the study will lose the chance to submit. Earned rewards and conversations stay available. You can’t reopen this study.</p>
       <Button tone="danger" busy={pending==='close'} disabled={!!pending} onClick={()=>run('close',async()=>{
