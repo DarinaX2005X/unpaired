@@ -169,7 +169,7 @@ export function Responses({study,threads,update}:{study:Study,threads:Thread[],u
   const [error,setError]=useState('')
   if(!threads.length)return <Empty title="No conversations yet">Open a response here after someone submits.</Empty>
   const items=threads.filter(t=>[...Object.values(t.answers),...t.messages.map(m=>m.text)].some(v=>v.toLowerCase().includes(filter.toLowerCase()))||!filter)
-  const t=items.find(t=>t.id===selected)||items[0]
+  const t=items.find(t=>t.id===selected)||items.find(x=>x.messages.at(-1)?.from==='participant')||items[0]
   const draft=drafts[t?.id]||''
   async function send(){
     setBusy(true);setError('')
@@ -183,7 +183,7 @@ export function Responses({study,threads,update}:{study:Study,threads:Thread[],u
   const lead=written[0]
   return <div className="rs-inbox">
     <aside className="stack">
-      <input type="search" aria-label="Search responses and messages" placeholder="Search responses and messages" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setError('')}}/>
+      <input type="search" aria-label="Search responses and messages" placeholder="Search responses" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setError('')}}/>
       <div className="rs-threads">{items.map(x=><button key={x.id} disabled={busy} aria-pressed={t?.id===x.id} onClick={()=>{setSelected(x.id);setError('')}}>
         <strong>Response {x.id.slice(0,6)}{x.messages.at(-1)?.from==='participant'&&<em>Replied</em>}</strong>
         <span>{x.messages.at(-1)?.text||study.questions.filter(q=>q.type==='text').map(q=>x.answers[q.id]).find(Boolean)||Object.values(x.answers).filter(Boolean).join(', ')||'No written answers'}</span>

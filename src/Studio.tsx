@@ -89,14 +89,14 @@ function Library({compare,env}:{compare:boolean,env:Env}) {
   const fresh=!own.length&&!drafts.length
   const create=<Button onClick={()=>go('new')}><Plus/> New study</Button>
   return <>
-    <Intro title="Research Studio" actions={fresh?undefined:<>
+    {!fresh&&<Intro title="Research Studio" actions={<>
       {own.length>1 && <Button tone="soft" onClick={()=>go('compare')}><ChartColumn/> Compare studies</Button>}
       {create}
-    </>}/>
+    </>}/>}
     {fresh&&<section className="rs-begin">
       <Quotation/>
       <div>
-        <h2>What would you like to find out?</h2>
+        <h1>What would you like to find out?</h1>
         <p>Give people a task. Ask what they noticed, then follow up privately without collecting names or emails.</p>
         {create}
       </div>

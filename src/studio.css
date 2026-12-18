@@ -6,7 +6,7 @@
 /* Library */
 .rs-begin{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,3.4vw,46px);align-items:start;max-width:900px;margin:clamp(10px,8vh,90px) auto clamp(40px,9vh,100px)}
 .rs-begin .ui-quote{width:clamp(96px,11vw,150px);margin-top:12px}
-.rs-begin h2{font-size:clamp(38px,4.4vw,64px);line-height:1.05;letter-spacing:-.04em}
+.rs-begin h1{font-size:clamp(38px,4.4vw,64px);line-height:1.05;letter-spacing:-.04em}
 .rs-begin p{font-size:clamp(18px,1.5vw,21px);line-height:1.45;margin:20px 0 30px;max-width:46ch;letter-spacing:-.02em}
 .rs-begin .ui-btn{min-height:52px;padding:0 26px;font-size:16px}
 .rs-drafts{display:grid;gap:10px;margin-bottom:40px}
@@ -201,8 +201,11 @@ th.rs-series2 a{--tint:#cfd7ea}
   .rs-inbox aside{position:static}
   .rs-threads{max-height:none;grid-auto-flow:column;grid-auto-columns:min(78%,280px);overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 4px 10px}
   .rs-threads button{scroll-snap-align:start;background:#ffffff70}
-  .rs-nav .ui-tabs{width:100%}
-  .rs-nav .ui-tabs>a{flex:1;padding:0 8px;font-size:14px}
+  .rs-nav .ui-tabs{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .rs-nav .ui-tabs>a{flex:1 0 auto;padding:0 12px;font-size:14px;white-space:nowrap}
+  .rs .ui-intro>.row{flex-wrap:nowrap;gap:2px}
+  .rs .ui-intro>.row .ui-ghost{padding:0 8px;font-size:14px;gap:6px}
+  .rs .ui-intro>.row .ui-ink{margin-left:auto;padding:0 16px;font-size:14px}
   .rs-nav>.ui-btn{order:-1;padding:0}
   .rs-report{--column-gap:12px;--answer-width:36%;padding:18px;border-radius:24px}
   .rs-cols3{--answer-width:27%}

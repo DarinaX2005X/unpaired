@@ -89,7 +89,7 @@
   .ub-mast{margin-bottom:20px;gap:10px}
   .ub-name textarea{font-size:22px}
   .ub-name small{font-size:13px}
-  .ub-actions .ui-soft{padding:0 14px}
+  .ub-actions>.ui-btn{padding:0 14px}
   .ub-editor{display:block;position:relative}
   .ub-mobile.ui-btn{display:flex;width:100%;justify-content:space-between;margin-bottom:22px;background:#d7e5ffc9}
   .ub-outline{display:none;position:static}
@@ -109,7 +109,7 @@
   .ub-step+.ub-step{margin-top:54px}
 }
 @media(max-width:400px){
-  .ub-actions .ui-soft svg{display:none}
+  .ub-actions>.ui-btn svg{display:none}
   .ub-templates span{width:100%}
 }
 @media(min-width:741px) and (max-height:790px){

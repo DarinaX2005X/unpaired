@@ -374,7 +374,7 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
         {action.alert}
         {blocked&&<Notice kind="error">Enable session storage to keep your receipt recoverable. No request was sent.</Notice>}
         {review?<div className="row">
-          <Button busy={action.busy} onClick={()=>action.act(async()=>{
+          <Button tone="sun" busy={action.busy} onClick={()=>action.act(async()=>{
             const h=hold??{address:address.trim(),receiptKey:secret(),offer:s}
             if(!protect(key,h)){block(true);return}
             block(false)

@@ -138,7 +138,7 @@ def journey(browser, research, treasury):
     studio.goto(research)
     expect(studio.get_by_role("heading", level=1)).to_be_visible()
     evidence(studio, "entrance")
-    studio.get_by_role("link", name="Studio", exact=True).press("Enter")
+    studio.get_by_role("link", name="Open Research Studio", exact=True).first.press("Enter")
     expect(button(studio, "New study")).to_be_visible()
     evidence(studio, "studio")
     button(studio, "New study").press("Enter")
