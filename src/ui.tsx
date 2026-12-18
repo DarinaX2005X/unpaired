@@ -1,5 +1,5 @@
-import {useId, useRef, useEffect, type ReactNode, type ComponentProps} from 'react'
-import {X, CircleCheck, CircleAlert, Info, LoaderCircle} from 'lucide-react'
+import {useId, useRef, useEffect, useLayoutEffect, type ReactNode, type ComponentProps} from 'react'
+import {X, CircleCheck, CircleAlert, Info, LoaderCircle, ChevronDown} from 'lucide-react'
 
 export class AppError extends Error {
   constructor(message:string, public code:string){ super(message) }
@@ -60,7 +60,7 @@ export function Notice({kind='info',children}:Content & {kind?:'info'|'success'|
   return <div role={kind==='error'?'alert':'status'} className={'ui-note ui-'+kind}><Icon size={18} aria-hidden/><div>{children}</div></div>
 }
 export function Empty({title,children}:Titled){
-  return <div className="panel ui-empty"><h3>{title}</h3>{children}</div>
+  return <div className="ui-empty"><h3>{title}</h3>{children}</div>
 }
 export function Modal({title,onClose,children}:Titled & {onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null)
@@ -77,9 +77,32 @@ export function Modal({title,onClose,children}:Titled & {onClose:()=>void}){
   </dialog>
 }
 export function Logo(){
-  return <span className="ui-logo"><svg width="34" height="34" viewBox="4 4 32 32" aria-hidden>
-    <path fill="currentColor" d="M7 9 16 7 15 21Q14 26 19 26L17 34Q5 33 6 21ZM25 6 34 8 33 21Q32 32 20 34L22 26Q24 25 24 21Z"/>
-  </svg>Unpaired</span>
+  return <span className="ui-logo" aria-label="Unpaired"><svg aria-hidden="true" viewBox="0 0 36 36" fill="currentColor"><path d="M1 2h7v16c0 6 3 9 8 10l-2 6C6 33 1 28 1 18ZM28 2h7v16c0 10-7 16-17 16l2-6c5-1 8-4 8-10Z"/></svg>npaired</span>
+}
+// A small menu on <details>. It closes on Escape, on blur and after a choice.
+export function Menu({label,children,icon,end,className='ui-soft',title}:{label:ReactNode;children:ReactNode;icon?:boolean;end?:boolean;className?:string;title?:string}){
+  const ref=useRef<HTMLDetailsElement>(null)
+  const close=()=>{ref.current!.open=false;ref.current!.querySelector('summary')?.focus()}
+  return <details className={'ui-menu'+(end?' ui-end':'')} ref={ref}
+    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}
+    onKeyDown={e=>{if(e.key==='Escape'&&ref.current!.open){e.stopPropagation();close()}}}>
+    <summary aria-label={title} title={title} className={'ui-btn '+className+(icon?' ui-round':'')}>{label}{!icon&&<ChevronDown/>}</summary>
+    <div className="ui-popover" onMouseDown={e=>e.preventDefault()} onClick={e=>{if((e.target as HTMLElement).closest('button'))close()}}>{children}</div>
+  </details>
+}
+// Text that edits in place and grows with its content.
+export function Edit({value,set,label,limit=300,className='',id,auto}:{value:string;set:(s:string)=>void;label:string;limit?:number;className?:string;id?:string;auto?:boolean}){
+  const ref=useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(()=>{
+    const el=ref.current!
+    const resize=()=>{el.style.height='1px';el.style.height=el.scrollHeight+'px'}
+    let width=0
+    const watch=new ResizeObserver(([entry])=>{if(width!==entry.contentRect.width){width=entry.contentRect.width;resize()}})
+    resize();watch.observe(el);void document.fonts?.ready.then(resize)
+    return ()=>watch.disconnect()
+  },[value])
+  return <textarea id={id} className={'ui-ink-edit '+className} ref={ref} rows={1} autoFocus={auto} maxLength={limit} aria-label={label}
+    value={value} placeholder={label} onChange={e=>set(e.target.value)}/>
 }
 export function Ticket({kind,title,children}:Titled & {kind:'conversation'|'reward'|'invitation'}){
   return <div className={'ui-ticket ui-'+kind}><h3>{title}</h3>{children&&<div>{children}</div>}</div>
