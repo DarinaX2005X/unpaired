@@ -26,7 +26,8 @@ const treasuryUrl = 'http://127.0.0.1:4322'
 const tokens = {research: secret(), treasury: secret()}
 const verbs = {
   research: {public: ['enter', 'submit', 'conversation', 'respond'],
-    admin: ['studies', 'publish', 'close', 'invite', 'results', 'followup', 'report']},
+    admin: ['studies', 'publish', 'close', 'invite', 'results', 'followup', 'report',
+      'saveFinding', 'addressFinding', 'checkFinding', 'removeFinding', 'compareRounds']},
   treasury: {public: ['inspect', 'redeem', 'receipt', 'acknowledge'],
     admin: ['treasury', 'approve', 'reconcile', 'finance']},
 }
@@ -115,7 +116,7 @@ test('each verb answers only on its own origin, by POST, and admin verbs only to
     }
   }
   // Verbs without a service handler are not routed, even for their operator.
-  for (const verb of ['balanceCheck', 'sampleInvite', 'demoWallet', '_publish', '_stats']) {
+  for (const verb of ['balanceCheck', 'sampleInvite', 'demoWallet', '_publish', '_stats', '_exampleResponses']) {
     for (const role of ['research', 'treasury']) {
       expect(role + ' unrouted ' + verb, (await call[role](verb, {headers: bearer(role)})).status, [404])
     }
@@ -255,6 +256,12 @@ test('a real server run keeps secrets out of its output, each store and each exp
   const {memo} = await p('demoWallet', {receiptKey})
   const phrase = memo.split('Optional phrase: ')[1]
   await p('acknowledge', {receiptKey, phrase})
+  // A finding quoting the answer, and a second round that names the change. Both stay in Research.
+  const finding = 'synthetic finding ' + secret()
+  const changeNote = 'synthetic change ' + secret()
+  await r('saveFinding', {id, finding: {id: 'f', statement: finding, metric: {count: 1, total: 1}, quotes: [{threadId, text: answer}]}})
+  await r('addressFinding', {id, findingId: 'f', changeNote})
+  const round = await r('publish', {setup: {...setup, round: {previousId: id, changeNote}}, requestId: secret()})
 
   // Failure paths that carry secrets: reuse, wrong keys, malformed and oversized bodies.
   await r('submit', {token, returnKey: secret(), request: blinded, answers: {note: answer}}, 409)
@@ -276,11 +283,12 @@ test('a real server run keeps secrets out of its output, each store and each exp
   const exports = {
     studies: await r('studies'), report: await r('report', {id}), results: await r('results', {id}),
     finance: await p('finance', {id}), treasury: await p('treasury'), receipt: await p('receipt', {receiptKey}),
+    roundFinance: await p('finance', {id: round.id}),
   }
   server.child.kill()
   await server.exited
 
-  const researchOnly = {token, unused, returnKey, answer, threadId, question, response, blinded, reply}
+  const researchOnly = {token, unused, returnKey, answer, threadId, question, response, blinded, reply, finding, changeNote}
   const treasuryOnly = {address, receiptKey, paymentId: payment.id, txid: confirmed.txid, phrase,
     ticketMessage: pass.ticket.message, ticketSignature: pass.ticket.signature}
   const everything = {...researchOnly, ...treasuryOnly}
@@ -307,7 +315,7 @@ test('a real server run keeps secrets out of its output, each store and each exp
 
   // Exports. Research sees feedback and counts; Treasury sees payments and fixed terms.
   const researchExport = JSON.stringify([exports.studies, exports.report, exports.results])
-  const treasuryExport = JSON.stringify([exports.finance, exports.treasury, exports.receipt])
+  const treasuryExport = JSON.stringify([exports.finance, exports.treasury, exports.receipt, exports.roundFinance])
   assert.deepEqual(leaks(researchExport, treasuryOnly), [])
   assert.deepEqual(leaks(treasuryExport, researchOnly), [])
   // The printable report has answers but no conversation identifiers or messages.

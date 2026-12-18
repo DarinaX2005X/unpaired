@@ -5,7 +5,7 @@ export class AppError extends Error {
   constructor(message:string, public code:string){ super(message) }
 }
 
-const adminVerbs = new Set(['env','studies','publish','close','invite','results','followup','report','treasury','approve','reconcile','finance','balanceCheck'])
+const adminVerbs = new Set(['env','studies','publish','close','invite','results','followup','report','treasury','approve','reconcile','finance','balanceCheck','saveFinding','addressFinding','checkFinding','removeFinding','compareRounds'])
 export const sessionName = 'unpaired.operator'
 export async function api<T>(verb:string,body:object={},credential?:string):Promise<T>{
   const headers = new Headers({'Content-Type':'application/json'})

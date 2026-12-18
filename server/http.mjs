@@ -26,6 +26,9 @@ const routes = {
     admin: {
       studies: [], publish: ['setup', 'requestId?'], close: ['id'], invite: ['id', 'hashes'],
       results: ['id'], followup: ['id', 'threadId', 'text'], report: ['id'],
+      saveFinding: ['id', 'finding', 'revision?'], addressFinding: ['id', 'findingId', 'changeNote'],
+      checkFinding: ['id', 'findingId', 'roundId', 'outcome', 'count?', 'total?'],
+      removeFinding: ['id', 'findingId'], compareRounds: ['id'],
     },
   },
   treasury: {

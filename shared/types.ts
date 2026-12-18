@@ -12,12 +12,31 @@ export type Question = {id:string; type:'text'|'rating'|'choice'; prompt:string;
 export type Setup = {
  title:string; intro:string; task:string; questions:Question[]; capacity:number; reward:number
  memoTest:boolean; closes:number; claimOpens:number; claimExpires:number
+ round?:{previousId:string; changeNote:string}
 }
+export type Round = {projectId:string; ordinal:number; previousId:string|null; changeNote:string|null; nextId:string|null}
 export type Answers = Record<string,string>
 export type Stats = {claimed:number;submitted:number;confirmed:number;acknowledged:number}
-export type Study = Setup & {
+export type Study = Omit<Setup,'round'> & {
  id:string; status:'open'|'closed'; example:boolean; created:number
- responses:number; invited:number; stats:Stats
+ responses:number; invited:number; stats:Stats; round:Round
+}
+export type Count = {count:number; total:number}
+export type Metric = {questionId:string; values:string[]} | Count
+export type Quote = {threadId:string; text:string}
+export type FindingStatus = 'open'|'addressed'|'verified'|'persists'
+export type Finding = {
+ id:string; statement:string; quotes:Quote[]; metric:Metric|null; status:FindingStatus; changeNote:string|null
+ check:{roundId:string; outcome:'verified'|'persists'; count:number|null; total:number|null; at:number}|null
+ revision:number; created:number; updated:number; measure:Count|null
+}
+export type Summary = {answered:number; skipped:number; counts?:{value:string;count:number}[]; average?:number|null}
+export type RoundBrief = Pick<Study,'id'|'title'|'status'|'created'|'closes'|'capacity'|'invited'|'responses'|'example'> & {ordinal:number}
+export type RoundCompare = {
+ previous:RoundBrief; current:RoundBrief; changeNote:string
+ questions:{id:string; type:Question['type']; prompt:string; previousPrompt:string|null; options:string[]|null; before:Summary|null; after:Summary|null}[]
+ findings:(Finding & {before:Count|null; after:Count|null})[]
+ later:Finding[]
 }
 export type Message = {from:'participant'|'researcher';text:string}
 export type Thread = {id:string;answers:Answers;messages:Message[]}

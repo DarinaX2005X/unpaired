@@ -50,7 +50,8 @@ test('two-origin invitation, independent conversation, interruption and one rede
   await assert.rejects(start(env), error => error.errcode === 5)
 
   const original = await r('studies')
-  assert.equal(original.length, 2)
+  // Two payment-memo examples and the two rounds of the settings example.
+  assert.equal(original.length, 4)
   assert.ok(original.every(s => s.example && s.responses > 0))
   assert.ok(original.some(s => s.status === 'closed'))
   const open = original.find(s => s.status === 'open')

@@ -80,6 +80,116 @@ async function simulate(treasury, pass, target) {
   }
 }
 
+// A two-round example: a team learns that most people misread a privacy setting, renames it and checks again.
+// Its answers are synthetic and written without reward tickets, so the example starts quickly and pays nothing.
+export const roundsTitle = 'Auto-shield setting'
+const meanings = ['Moves money I receive into my private balance', 'Hides my balance on this screen',
+  'Blocks payments from people I don’t know', 'I’m not sure']
+const wordings = [
+  {
+    screen: 'Settings › Privacy\n\nAuto-shield incoming funds   [On]',
+    // [meaning, confidence, notes]
+    rows: [
+      [1, '4', 'Shield sounds like a screen protector. I assumed it hides the numbers.'],
+      [0, '3', 'Shielded is the private pool, so I guessed it moves funds there.'],
+      [1, '3', 'I thought it was for when someone looks over my shoulder.'],
+      [2, '2', 'Shield made me think of a firewall that blocks strangers.'],
+      [3, '1', ''],
+      [1, '4', 'My bank app has a similar switch that hides the balance.'],
+      [0, '4', 'I’ve used Zcash before, so I knew the word.'],
+      [2, '2', 'It sounds like protection from spam payments.'],
+      [3, '2', 'Incoming funds and shield don’t explain anything together.'],
+      [1, '3', ''],
+      [0, '5', 'I read the help page about shielded addresses last week.'],
+      [0, '3', ''],
+    ],
+    conversations: [
+      [0, 'What did you expect the switch to protect you from?', 'Someone next to me on the bus seeing how much I have. It didn’t say anything about other people on the network.'],
+      [3, 'What would have told you it isn’t about blocking people?', 'If it said where the money goes. Shield is a verb with no object.'],
+    ],
+  },
+  {
+    screen: 'Settings › Privacy\n\nMove received funds to your private balance   [On]\nSenders can still see their own payment. This doesn’t hide your balance on screen.',
+    rows: [
+      [0, '5', 'It says where the money goes.'],
+      [0, '4', 'The second line answered my question before I asked it.'],
+      [0, '4', ''],
+      [1, '3', 'I still thought private balance meant hidden on screen.'],
+      [0, '5', 'Clear. Received funds go to the private part.'],
+      [0, '4', 'I liked that it says what it does not do.'],
+      [0, '4', ''],
+      [3, '2', 'Private from whom? The sentence helps but I hesitated.'],
+      [0, '5', ''],
+      [0, '4', 'Move is the right word.'],
+      [0, '3', 'I would still want a link to learn more.'],
+      [0, '5', 'Plain and short.'],
+    ],
+    conversations: [
+      [3, 'What made you hesitate after reading the second line?', 'Private balance sounded like something only I see on this screen. The rest was clear.'],
+    ],
+  },
+]
+const changeNote = 'Renamed the switch to “Move received funds to your private balance” and added one line that says what it does not do.'
+
+function roundSetup(index) {
+  const now = Date.now()
+  return {
+    title: roundsTitle,
+    intro: 'We’re checking whether a wallet setting says what it does. This is a text preview. You won’t send funds or need a wallet.',
+    task: 'Imagine you just installed a wallet and opened its privacy settings. Read the setting below and decide what it does.\n\n' + wordings[index].screen,
+    questions: [
+      {id: 'meaning', type: 'choice', prompt: 'What do you think this setting does?', options: meanings, required: true},
+      {id: 'confidence', type: 'rating', prompt: 'How sure are you? Rate from 1 (guessing) to 5 (certain).', required: true},
+      {id: 'notes', type: 'text', prompt: 'What made you choose that answer?', required: false},
+    ],
+    capacity: 12, reward: 1000000, memoTest: false,
+    closes: now + 30 * day, claimOpens: 0, claimExpires: now + 45 * day,
+  }
+}
+
+async function fill(research, id, wording) {
+  const keys = wording.rows.map(() => secret())
+  const threads = await research._exampleResponses(id, wording.rows.map(([meaning, confidence, notes], i) => ({
+    returnKey: keys[i], answers: {meaning: meanings[meaning], confidence, ...(notes ? {notes} : {})},
+  })))
+  for (const [row, question, answer] of wording.conversations) {
+    await research.followup({id, threadId: threads[row], text: question})
+    await research.respond({returnKey: keys[row], text: answer})
+  }
+  await research.close({id})
+  return threads
+}
+
+// The misreading is counted from answers: every choice except the correct first one.
+const misread = {questionId: 'meaning', values: meanings.slice(1)}
+
+async function seedRounds(research) {
+  const existing = (await research.studies({})).filter(s => s.example && s.title === roundsTitle)
+  let first = existing.find(s => s.round.ordinal === 1)
+  if (!first) {
+    first = await research.publish({setup: roundSetup(0)}, true)
+    const threads = await fill(research, first.id, wordings[0])
+    await research.saveFinding({id: first.id, finding: {
+      id: 'misread-setting', metric: misread,
+      statement: 'Most people read “Auto-shield incoming funds” as hiding the balance on screen or blocking strangers.',
+      quotes: [
+        {threadId: threads[0], text: wordings[0].rows[0][2]},
+        {threadId: threads[3], text: wordings[0].rows[3][2]},
+      ],
+    }})
+    await research.addressFinding({id: first.id, findingId: 'misread-setting', changeNote})
+  }
+  if (existing.some(s => s.round.previousId === first.id)) return
+  const second = await research.publish({setup: {...roundSetup(1), round: {previousId: first.id, changeNote}}}, true)
+  const threads = await fill(research, second.id, wordings[1])
+  await research.checkFinding({id: first.id, findingId: 'misread-setting', roundId: second.id, outcome: 'verified'})
+  await research.saveFinding({id: second.id, finding: {
+    id: 'private-balance', metric: {questionId: 'meaning', values: [meanings[1]]},
+    statement: 'One person still read “private balance” as hidden on screen, and another hesitated over the same words.',
+    quotes: [{threadId: threads[3], text: wordings[1].rows[3][2]}],
+  }})
+}
+
 export async function seedSandbox(research, treasury) {
   if ((await treasury.treasury({})).mode !== 'sandbox') throw Error('Examples require sandbox mode.')
   const existing = await research.studies({})
@@ -96,6 +206,9 @@ export async function seedSandbox(research, treasury) {
       await simulate(treasury, pass, target)
     }
   }
+
+  // A full workspace keeps its own studies and simply goes without this example.
+  await seedRounds(research).catch(error => { if (error.code !== 'STUDY_LIMIT') throw error })
 
   // Serialize rollover so two visitors at the last slot cannot create competing examples.
   async function mint() {

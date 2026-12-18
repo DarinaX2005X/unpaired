@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { start } from '../server/app.mjs'
+import { roundsTitle } from '../server/seed.mjs'
 import { invitationHash } from '../shared/invitations.mjs'
 import { blind, finish } from '../shared/tickets.mjs'
 
@@ -74,8 +75,13 @@ for (const commit of ['1b315ba', 'f962cc2']) {
     const {ids, secrets, before} = old
 
     // Every study, count and payment statistic is unchanged, and no example was re-created.
-    const studies = await r('studies')
+    // The upgrade adds the two-round example once, as the newest studies, and leaves older studies as first rounds.
+    const all = await r('studies')
+    const added = all.filter(s => s.example && s.title === roundsTitle)
+    assert.deepEqual(added.map(s => s.round.ordinal).sort(), [1, 2])
+    const studies = all.filter(s => !added.includes(s))
     assert.deepEqual(studies.map(view), before.studies.map(view))
+    assert.ok(studies.every(s => s.round.ordinal === 1 && s.round.previousId === null && s.round.projectId === s.id))
     for (const key of ['open', 'closed']) {
       const now = await r('results', {id: ids[key]})
       assert.deepEqual(sortThreads(now.threads), sortThreads(before.results[key].threads))
@@ -131,6 +137,7 @@ for (const commit of ['1b315ba', 'f962cc2']) {
     assert.ok((await r('enter', sample)).example)
 
     const after = await r('studies')
+    assert.equal(after.filter(s => s.title === roundsTitle).length, 2)
     const open = after.find(s => s.id === ids.open)
     assert.deepEqual([open.invited, open.responses, open.stats.claimed, open.stats.confirmed], [4, 3, 3, 2])
     const own = list => list.filter(s => !s.example).length
