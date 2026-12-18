@@ -205,6 +205,7 @@ th.rs-series2 a{--tint:#cfd7ea}
   .rs-nav .ui-tabs>a{flex:1 0 auto;padding:0 12px;font-size:14px;white-space:nowrap}
   .rs .ui-intro>.row{flex-wrap:nowrap;gap:2px}
   .rs .ui-intro>.row .ui-ghost{padding:0 8px;font-size:14px;gap:6px}
+  .rs .ui-intro>.row .ui-ghost:first-child{font-size:0;gap:0;width:44px;padding:0}
   .rs .ui-intro>.row .ui-ink{margin-left:auto;padding:0 16px;font-size:14px}
   .rs-nav>.ui-btn{order:-1;padding:0}
   .rs-report{--column-gap:12px;--answer-width:36%;padding:18px;border-radius:24px}
