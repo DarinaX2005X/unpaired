@@ -20,3 +20,9 @@
 ## Entry and recovery
 
 One question on the landing page introduces a concrete user problem. Keep the invitation and organizer actions separate. Every wordmark leads home. In the payment task the instructions and the read-only example occupy different spaces. The amount, memo and fee keep their own hierarchy. In My receipts the saved receipt sits behind a distinct gold ticket action. A new ticket and a completed claim use different credentials.
+
+## Interpreting wallet evidence
+
+The [memo comparison](src/MemoEvidence.tsx) uses aggregate counters. Its gold margin marks the payment boundary. Keep it outside the individual conversation. Compare phrases returned with payments confirmed, and separate unconfirmed claims from missing replies. Offer the task again when a team repeats a study that used it, but keep the decision explicit.
+
+The [private-text warning](src/PrivacyCheck.tsx) stays beside the text being edited. It names the kind of information detected without repeating it. The writer can edit it or remove just the detected parts before sending.
