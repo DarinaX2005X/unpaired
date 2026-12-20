@@ -86,6 +86,8 @@ function protect(key:string,value:unknown){
   try {remember(key,value); return true} catch {return false}
 }
 function href(origin:string,route:string,key:string){
+  if(import.meta.env.MODE==='review' && (route==='claim'||route==='receipt'))
+    return new URL('/treasury/#'+route+'/'+key,origin).href
   return new URL('/#'+route+'/'+key,origin).href
 }
 function AddressRules(){

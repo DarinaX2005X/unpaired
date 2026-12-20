@@ -116,7 +116,7 @@ function Shell(){
         <nav className="ui-nav" aria-label="Operator session">
           <button onClick={logout}>Sign out of {research?'Studio':'Treasury'}</button>
         </nav>:<span/>)}
-      <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<><b>Zcash testnet</b><span>No real funds</span></>}</div>
+      <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>{import.meta.env.MODE==='review'?'Browser demo':'Sandbox'}</b><span>Simulated rewards</span></>:<><b>Zcash testnet</b><span>No real funds</span></>}</div>
     </div></header>
     <main className={home||participant?'ui-wide':'ui-page'}>
       {participant?<Participant {...props}/>:home?<Home {...props}/>:demo?<Sample/>:login?

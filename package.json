@@ -7,6 +7,7 @@
     "node": ">=22.15"
   },
   "scripts": {
+    "build:review": "node hosting/sample.mjs && node hosting/prepare.mjs",
     "build": "tsc --noEmit && vite build",
     "start": "node server/start.mjs",
     "test": "node --test test/*.test.mjs",
@@ -16,11 +17,14 @@
     "sjcl": "1.0.9"
   },
   "devDependencies": {
+    "@noble/hashes": "2.5.1",
     "@types/node": "22.20.8",
     "@types/qrcode": "1.5.6",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "buffer": "6.0.3",
+    "sql.js": "1.17.0",
     "typescript": "5.9.3",
     "vite": "8.4.4"
   },

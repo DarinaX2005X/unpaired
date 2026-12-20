@@ -355,7 +355,7 @@ function Invitations({s,env,busy,batch,clear,generate}:{s:Study,env:Env,busy:str
           <input type="number" min={1} max={left} value={n} required onChange={e=>setN(e.target.value)}/></label>
         <p>{left===1?'This link reserves the last slot.':'Each link reserves one of the '+left+' remaining slots.'} Save or print before reloading. Lost links can’t be replaced.</p>
         <Button type="submit" disabled={!!busy} busy={busy==='invite'}><QrCode/> Create {n==='1'?'invitation':'invitations'}</Button>
-        <p className="rs-network">{local?'These local links work on this computer. An Android phone needs USB port forwarding.':'Participants need access to both the study and treasury sites.'}</p>
+        <p className="rs-network">{import.meta.env.MODE==='review'?'In this preview, open the invitation in another tab of this browser. Other devices have separate data.':local?'These local links work on this computer. An Android phone needs USB port forwarding.':'Participants need access to both the study and treasury sites.'}</p>
       </form>:<p>All invitations have been created. Check your saved or printed links. Lost links can’t be reissued.</p>)}
       {!open && <p>Unused links have expired. Earned tickets keep their original deadline.</p>}
       {(s.invited>0||batch)&&<dl>{Object.entries({'Invitation slots':s.capacity,'Links created':s.invited,'Used':s.responses,'Unused links':s.invited-s.responses}).map(([key,v])=><div className="between" key={key}><dt>{key}</dt><dd>{v}</dd></div>)}</dl>}

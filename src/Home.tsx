@@ -134,7 +134,7 @@ function Header({env}:{env:Env}){
         <nav aria-label="Explore Unpaired"><SectionLinks after={close}/></nav>
       </details>
       <span className="ld-mode">{env.mode==='sandbox'
-        ?<><strong>Sandbox</strong><span>Simulated rewards</span></>
+        ?<><strong>{import.meta.env.MODE==='review'?'Browser demo':'Sandbox'}</strong><span>Simulated rewards</span></>
         :<><strong>Zcash testnet</strong><span>Test coins only</span></>}</span>
     </div>
   </header>
@@ -220,6 +220,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
               :<a className="ld-btn ld-lg" href="#inbox">Private inbox</a>}
           </div>
           {sandbox&&<a className="ld-plain ld-return" href="#inbox">Open my private inbox</a>}
+          {import.meta.env.MODE==='review'&&<small style={{fontSize:15,lineHeight:1.4,maxWidth:410,textAlign:'center'}}>Demo data stays in this browser. Use fictional answers and open invitations in another tab here.</small>}
         </div>
         <div className="ld-objects"><Ticket/><Ticket gold/></div>
       </div>

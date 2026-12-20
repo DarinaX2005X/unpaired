@@ -10,6 +10,17 @@ export class AppError extends Error {
 const adminVerbs = new Set(['env','studies','publish','close','invite','results','followup','report','treasury','approve','reconcile','finance','balanceCheck','saveFinding','addressFinding','checkFinding','removeFinding','compareRounds'])
 export const sessionName = 'unpaired.operator'
 export async function api<T>(verb:string,body:object={},credential?:string):Promise<T>{
+  if(import.meta.env.MODE==='review'){
+    try{
+      const {trial}=await import('../hosting/browser.mjs')
+      const res=await trial(verb,body)
+      if(res.error)throw new AppError(res.error,res.code)
+      return res.result as T
+    }catch(e){
+      if(e instanceof AppError)throw e
+      throw new AppError('This preview needs local browser storage. Open it in a regular browser tab.','STORAGE')
+    }
+  }
   const headers = new Headers({'Content-Type':'application/json'})
   if(adminVerbs.has(verb)){
     let token = credential
