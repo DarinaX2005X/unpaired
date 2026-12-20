@@ -650,6 +650,11 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
     location.replace('#receipt')
   }}><LogOut size={16}/>Shared device? Exit</button>
   if(!p)return <div className="up-narrow stack">{query.alert}{exit}</div>
+  const paymentDetails=<div className="up-details">
+          <p>Destination <code>{p.address}</code></p>
+          {p.txid&&<p>{sandbox?'Simulated transaction':'Transaction'} <code>{p.txid}</code></p>}
+          {p.height!=null&&<p>Block height <b>{p.height}</b></p>}
+        </div>
   const done=p.state==='confirmed'
   return <div className="up-layout up-form">
     <Credential title="Payment receipt">
@@ -668,11 +673,10 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
         {query.alert}
         {p.issue&&<Notice kind="error">{p.issue}</Notice>}
         {p.state==='queued'&&<p>Your ticket was accepted. Treasury will review your payment. {saved?'Return to My receipts on this device.':'Save the receipt to return later.'}</p>}
-        <div className="up-details">
-          <p>Destination <code>{p.address}</code></p>
-          {p.txid&&<p>{sandbox?'Simulated transaction':'Transaction'} <code>{p.txid}</code></p>}
-          {p.height!=null&&<p>Block height <b>{p.height}</b></p>}
-        </div>
+        {done?<div className="up-complete">
+          <p>{sandbox?'Simulated wallet':'Testnet destination'} · …{p.address.slice(-8)}</p>
+          <details><summary>Payment details</summary>{paymentDetails}</details>
+        </div>:paymentDetails}
         <div className="between">
           <button className="link" onClick={query.refresh}><RefreshCw size={15}/> Refresh status</button>
           {sandbox && !done && <a className="link" href={'#treasury/review/'+p.id} target="_blank" rel="noreferrer noopener">Review this payment in Treasury <ArrowUpRight size={15}/></a>}

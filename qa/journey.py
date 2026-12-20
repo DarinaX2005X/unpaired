@@ -279,6 +279,7 @@ def journey(browser, research, treasury):
     receipt, encoded = open_pass(participant, REWARD, treasury + "/#claim/")
     ticket = json.loads(base64.urlsafe_b64decode(encoded + "==="))["ticket"]
     button(receipt, "Use a simulated wallet").tap()
+    evidence(receipt, "collect")
     button(receipt, "Review claim").tap()
     button(receipt, "Claim 0.01 TAZ").tap()
     expect(receipt.get_by_text("Awaiting approval", exact=True)).to_be_visible()
@@ -301,7 +302,13 @@ def journey(browser, research, treasury):
     button(operator, "Done").press("Enter")
     print("PASS ticket redemption and simulated payment before memo acknowledgement")
 
-    button(receipt, "Refresh status").tap()
+    button(receipt, "Refresh status").click()
+    expect(receipt.get_by_role("heading", name="Payment confirmed")).to_be_visible()
+    receipt.mouse.move(1, 1)
+    evidence(receipt, "paid")
+    receipt.get_by_text("Payment details", exact=True).click()
+    expect(receipt.get_by_text(payment["txid"], exact=True)).to_be_visible()
+    receipt.get_by_text("Payment details", exact=True).click()
     button(receipt, "Open simulated wallet inbox").tap()
     pattern = re.compile(r"[A-F0-9]{4}(?:-[A-F0-9]{4}){3}")
     phrase = pattern.search(receipt.get_by_text(pattern).inner_text()).group()

@@ -106,6 +106,11 @@
 .up-details code{font:500 15px/1.5 var(--body);color:var(--ink);font-variant-numeric:tabular-nums;white-space:pre-wrap;user-select:all}
 .up-details b{font-size:17px;font-variant-numeric:tabular-nums}
 .up-record .between{gap:8px}
+.up-record:has(.up-complete){gap:12px;background:linear-gradient(135deg,#fffef7,#fff7cf);box-shadow:var(--lift)}
+.up-record .up-complete p{font-size:15px}
+.up-complete .up-details{padding:10px 0}
+.up-record:has(.up-complete) .between button{font-size:14px}
+
 .up-inbox{display:grid;gap:6px;padding:16px 18px;border-radius:18px;background:#ffffffb5;box-shadow:var(--soft)}
 .up-phrase .up-prose{font-size:17px;user-select:all;color:var(--ink);letter-spacing:.02em}
 .up-phrase input{font-size:18px;letter-spacing:.03em}
