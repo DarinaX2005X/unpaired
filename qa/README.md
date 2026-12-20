@@ -22,3 +22,11 @@ The publication test drops replies after the server creates a study. It reloads 
 The wallet test loads the built client with the real Noir SDK and intercepts every request. A stand-in provider checks denial, mainnet rejection, explicit testnet address selection and disconnection. No live key, authorized extension account or transfer is involved.
 
 For a visual review, set `QA_SCREENSHOTS` to a new empty directory outside the repository. The tests save selected 1360×850 desktop and 390×844 mobile views, plus the second group's 360×740 rating, and skip existing image names. Use a fresh directory for each revision. The scale checks measure layout boxes before and after a tap. Inspect the rendered digits separately. These tests cannot establish visual quality, unlinkability or behaviour on physical devices.
+
+### Optional native receiver check
+
+Build the [TAZ binary](../tools/taz/README.md) from this checkout. Supply only the trusted Linux executable, never a wallet directory. With the web build and Chromium installed, run the following from the repository root.
+
+    python qa/native_receiver.py tools/taz/target/release/taz
+
+Linux requires prlimit. Windows requires Ubuntu on WSL and a local NTFS copy of the binary accessible to Ubuntu. Leave ports 4331, 4332 and 4387 free. The test creates isolated sender and receiver profiles, random operator credentials and an unfunded testnet-mode service. It publishes a study, submits through Chromium, connects a local receiver, checks the address, and stops at **Awaiting approval**. It verifies one claim in Research and removes its own temporary files. No funding, signing of a payment, node query, broadcast or browser extension is involved.
