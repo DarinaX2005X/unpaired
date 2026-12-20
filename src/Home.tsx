@@ -125,7 +125,7 @@ function Header({env}:{env:Env}){
   },[])
   return <header className="ld-top">
     <div className="ld-bar">
-      <a href="#home" className="ld-home-link" aria-label="Unpaired home"><Word/></a>
+      <a href="#home" onClick={()=>goTo('ld-top')} className="ld-home-link" aria-label="Unpaired home"><Word/></a>
       <nav aria-label="About Unpaired" className="ld-main-links"><SectionLinks/></nav>
       <details className="ld-little-links" ref={menu} onKeyDown={e=>{
         if(e.key==='Escape'&&menu.current?.open){close();menu.current.querySelector('summary')?.focus()}
@@ -187,7 +187,7 @@ function TestEvidence(){
 }
 
 const questions:[string,ReactNode][] = [
-  ['Do I need a wallet to take part?','You can take part without connecting a wallet. Sandbox rewards go to a simulated wallet. To claim on Zcash testnet, you’ll need a shielded testnet address. Test coins (TAZ) have no monetary value.'],
+  ['Do I need a wallet to take part?','You can take part without connecting a wallet. The sandbox uses a simulated wallet. On Zcash testnet, connect the local TAZ receiver or enter a supported Orchard-only testnet address in Treasury. Test coins (TAZ) have no monetary value.'],
   ['What if I can’t finish the task?','Tell the researcher where you stopped, answer the required questions and submit your feedback. Everyone who submits gets the same reward, whatever they said. Replying to later messages is optional.'],
   ['Can I collect the reward later?','Yes, during the claim window for your study. Keep your reward ticket until you claim, then save the separate receipt to check the payment. Treasury still needs to approve your claim.'],
   ['Could someone connect my answers to me?','Yes. A named invitation, details in your replies, a small group or the time of a claim can give you away. A shared device, network logs or the administrator running both services could also connect the records. Researchers can reduce the risk by shuffling invitations and opening claims together.'],
@@ -212,8 +212,8 @@ export default function Home({env}:{env:Env,parts:string[]}){
       <Header env={env}/>
       <div className="ld-centerpiece">
         <div className="ld-copy">
-          <h1><span>Run private studies</span> <span>Keep the conversation going</span></h1>
-          <p>Run paid studies with your own audience. Ask what someone meant, show them what changed and try it with a fresh group. Wallet addresses stay out of your research.</p>
+          <h1><span>Find out where</span> <span>your users get stuck</span></h1>
+          <p>Unpaired helps product teams run paid usability studies. Invite people to try a task, ask follow-up questions in private and test the changes with new participants.</p>
           <div className="ld-actions">
             <a className="ld-btn ld-lg ld-ink" href={studio}>{studioLabel}</a>
             {sandbox?<a className="ld-btn ld-lg" href="#try">Try as a participant</a>
@@ -231,9 +231,9 @@ export default function Home({env}:{env:Env,parts:string[]}){
         <div className="ld-spread ld-twins">
           <div className="ld-narrative">
             <h2>What is Unpaired?</h2>
-            <p className="ld-lead">Unpaired is a workspace for research where people answer more honestly when their names stay out of it. You invite participants, collect their feedback, ask follow-up questions and pay them for their time without collecting names or emails.</p>
-            <p>Picture a café testing a new lunch menu. Regulars are polite in person, but one participant says the food takes too long to arrive. The owner can still ask that person what “too long” meant, and the reply comes back without a name attached.</p>
-            <p>Product teams, UX researchers, universities, communities and event organizers run the same kind of study. Everyone who submits gets the same reward, whatever they said.</p>
+            <p className="ld-lead">A survey can tell you how many people got stuck. With Unpaired you can ask each person what happened, even if they never gave you a name or email.</p>
+            <p>A café tests a lunch menu. A customer says ordering took too long. In a private reply, the owner learns that the pickup time was hard to find. The café moves it next to the price and asks a new group to try the menu.</p>
+            <p>You bring the participants. Everyone who submits qualifies for the same reward, even if they give a low score or never reply.</p>
           </div>
           <Plate art="cafe" className="ld-cafe"/>
         </div>
@@ -319,7 +319,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
     <footer className="ld-end">
       <div className="ld-spread ld-footer">
         <div className="ld-footer-home">
-          <a href="#home" className="ld-home-link" aria-label="Unpaired home"><Word/></a>
+          <a href="#home" onClick={()=>goTo('ld-top')} className="ld-home-link" aria-label="Unpaired home"><Word/></a>
           <p>Private studies with follow-up questions and shielded rewards on Zcash testnet</p>
           <button type="button" className="ld-plain ld-top-link" onClick={()=>goTo('ld-top')}>Back to top <Icon name="down" size={16}/></button>
         </div>

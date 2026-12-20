@@ -35,13 +35,13 @@ function Verdict({item,data,reload}:{item:Item;data:RoundCompare;reload:()=>Prom
   const words=item.status==='verified'?<p className="rr-said rf-fixed"><CircleCheck aria-hidden/>Team marked resolved in {where}{counted}</p>:
     item.status==='persists'?<p className="rr-said rf-persists"><CircleAlert aria-hidden/>Team reported this again in {where}{counted}</p>:null
   if(item.status==='open') return <div className="rr-verdict"><p className="muted">No change was recorded for this finding before round {current.ordinal}. <a href={'#study/'+previous.id+'/results'}>Record it on round {previous.ordinal}</a></p></div>
-  if(!current.responses) return <div className="rr-verdict">{words}<p className="muted">Round {current.ordinal} has no responses yet. <a href={'#study/'+current.id+'/invite'}>Invite people</a> and check the finding once they have answered.</p></div>
+  if(!current.responses) return <div className="rr-verdict">{words}<p className="muted">Round {current.ordinal} {current.status==='closed'?'closed without responses.':<>has no responses yet. <a href={'#study/'+current.id+'/invite'}>Review invitations</a></>}</p></div>
   if(item.metric&&!hand&&!item.after?.total)return <p>Wait for answers to this question before deciding.</p>
   const flip=item.status==='verified'?'persists':'verified'
   return <div className="rr-verdict">
     {words}
     {(item.status==='addressed'||here)&&<>
-      {item.status==='addressed'&&<p className="rr-ask">How does the team interpret this evidence?</p>}
+      {item.status==='addressed'&&<p className="rr-ask">Does this issue still need work?</p>}
       {hand&&item.status==='addressed'&&<div className="row rf-hand">
         <input aria-label={'People in round '+current.ordinal} inputMode="numeric" maxLength={3} value={count} onChange={e=>{setCount(e.target.value.replace(/\D/g,''));setError('')}}/>
         <span>of</span>
@@ -50,7 +50,7 @@ function Verdict({item,data,reload}:{item:Item;data:RoundCompare;reload:()=>Prom
       </div>}
       <div className="row">
         {item.status==='addressed'?<>
-          <Button busy={busy==='verified'} disabled={!!busy} onClick={()=>void judge('verified')}><CircleCheck/>Mark as resolved</Button>
+          <Button tone="soft" busy={busy==='verified'} disabled={!!busy} onClick={()=>void judge('verified')}><CircleCheck/>Mark as resolved</Button>
           <Button tone="soft" busy={busy==='persists'} disabled={!!busy} onClick={()=>void judge('persists')}><CircleAlert/>Still happening</Button>
         </>:<Button tone="ghost" busy={!!busy} onClick={()=>void judge(flip)}>{flip==='verified'?'Mark as resolved':'Mark as still happening'}</Button>}
       </div>
@@ -88,13 +88,13 @@ function Evidence({detail,threads,index,setIndex,question,quotes,reload}:{detail
   const ratings=study.questions.filter(q=>q.type==='rating'&&q.id!==question?.id&&thread?.answers[q.id])
   if(!thread)return <div className="rr-letter">
     <h3>Round {study.round.ordinal}</h3>
-    <p>{!study.responses?'No responses yet.':question?'No answers matched the finding in this group.':'The count was entered by hand. No responses were cited.'}</p>
-    <a href={'#study/'+study.id+(study.responses?'/responses':'/invite')}>{study.responses?'Read all responses':'Invite people'}</a>
+    <p>{!study.responses?(study.status==='closed'?'This round closed without responses.':'No responses yet.'):question?'No answers matched the finding in this group.':'The count was entered by hand. No responses were cited.'}</p>
+    <a href={'#study/'+study.id+(study.responses?'/responses':study.status==='closed'?'/results':'/invite')}>{study.responses?'Read all responses':study.status==='closed'?'Open results':'Review invitations'}</a>
   </div>
   return <div className="rr-letter">
     <div className="between rr-navigate">
       <Button tone="soft" aria-label="Previous response" disabled={threads.length<2} onClick={()=>setIndex((index+threads.length-1)%threads.length)}><ChevronLeft/></Button>
-      <b>Round {study.round.ordinal} · {index+1} of {threads.length}</b>
+      <b>Round {study.round.ordinal} · Answer {index+1} of {threads.length}</b>
       <Button tone="soft" aria-label="Next response" disabled={threads.length<2} onClick={()=>setIndex((index+1)%threads.length)}><ChevronRight/></Button>
     </div>
     <div aria-live="polite" className="rr-answer">
@@ -103,7 +103,7 @@ function Evidence({detail,threads,index,setIndex,question,quotes,reload}:{detail
       {ratings.map(q=><p key={q.id}>{q.prompt} <strong>{thread.answers[q.id]} of 5</strong></p>)}
     </div>
     <div className="row">
-      <a className="ui-btn ui-ink" href={'#study/'+study.id+'/responses/'+thread.id}><MessageCircle/>Read thread <ArrowRight/></a>
+      <a className="ui-btn ui-ink" href={'#study/'+study.id+'/responses/'+thread.id}><MessageCircle/>{thread.messages.length?'Read thread':'Ask a question'} <ArrowRight/></a>
       <Button tone="ghost" onClick={()=>setAdding(true)}><PenLine/>Record a finding</Button>
     </div>
     {adding&&<FindingEditor study={study} threads={detail.threads}
@@ -113,11 +113,43 @@ function Evidence({detail,threads,index,setIndex,question,quotes,reload}:{detail
   </div>
 }
 
-function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Sides;reload:()=>Promise<void>}){
+// Use editorial wording only for the built-in example, never for a team's own study.
+// Editing that finding's selection also returns it to the general comparison.
+function outcome(item:Item,data:RoundCompare,compatible:boolean){
+  const {previous,current}=data
+  const {before,after,metric}=item
+  if(!compatible||!before?.total||!after?.total||!metric)return null
+  const delta=after.count*before.total-before.count*after.total
+  const meaning=data.questions.find(q=>q.id==='meaning'&&q.type==='choice')
+  const options=meaning?.options
+  if(previous.example&&current.example&&item.id==='misread-setting'&&'questionId' in metric&&
+     metric.questionId==='meaning'&&options?.length===4&&metric.values.length===3&&
+     options.slice(1).every(v=>metric.values.includes(v))){
+    const unsure=meaning?.after?.counts?.find(c=>c.value==='I’m not sure')?.count
+    const screen=meaning?.after?.counts?.find(c=>c.value==='Hides my balance on this screen')?.count
+    if(unsure&&screen&&screen+unsure===after.count&&delta<0&&before.total===after.total){
+      const hid=screen===1?'one person':screen+' people'
+      const uncertain=unsure===1?'one was':unsure+' were'
+      return {
+        title:'Fewer people missed what the switch does',
+        detail:'In the new group, '+hid+' thought it hid their balance and '+uncertain+' unsure.'
+      }
+    }
+  }
+  const direction=delta===0?'was the same':delta>0?'was higher':'was lower'
+  return {title:item.statement,detail:'The share matching this finding '+direction+' in round '+current.ordinal+'.'}
+}
+
+function compareMetric(item:Item,sides:Sides){
   const metric=item.metric
   const byQuestion=metric&&'questionId' in metric?metric:null
   const questions=sides.map(s=>s.study.questions.find(q=>q.id===byQuestion?.questionId))
   const compatible=!byQuestion||matchingOptions(questions[0],questions[1])
+  return {metric,byQuestion,questions,compatible}
+}
+
+function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Sides;reload:()=>Promise<void>}){
+  const {metric,byQuestion,questions,compatible}=compareMetric(item,sides)
   const groups=sides.map(({threads},i)=>{
     if(i===1&&(!byQuestion||!compatible))return []
     // Bring cited responses into view first. The API deliberately uses no submission-time order.
@@ -130,11 +162,12 @@ function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Side
   const selected=Math.min(index,groups[which].length-1)
   const counts=[item.before,compatible?item.after:null]
   const q=data.questions.find(q=>q.id===byQuestion?.questionId&&q.before)
+  const summary=outcome(item,data,compatible)
   const select=(i:number,index=0)=>{setWhich(i);setIndex(index)}
   return <article className="rr-moment">
     <div className="rr-measure">
-      <h2><span>Round {data.previous.ordinal} ·</span> {item.statement}</h2>
-      <details className="rr-what"><summary>How this was counted</summary><p>{describe(metric,sides[0].study.questions)}</p></details>
+      <h2>{summary?.title??item.statement}</h2>
+      {summary&&<p className="rr-outcome">{summary.detail}</p>}
       {compatible&&q?.previousPrompt&&<p>Round {data.current.ordinal} asked “{q.prompt}”. The wording differs.</p>}
       {!compatible&&<Notice>The question or its answer choices changed. Review both tasks before making a decision.</Notice>}
       <div className="rr-pair">
@@ -155,7 +188,11 @@ function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Side
     </div>
     <Evidence detail={sides[which]} threads={groups[which]} index={selected} setIndex={setIndex}
       key={which} question={questions[which]} quotes={which===0?item.quotes:[]} reload={reload}/>
-    {byQuestion&&q&&<table className="rr-breakdown">
+    <details className="rr-what">
+      <summary>{byQuestion?'See which answers counted':'How the team counted'}</summary>
+      <p><b>Round {data.previous.ordinal} finding</b> {item.statement}</p>
+      <p>{describe(metric,sides[0].study.questions)}</p>
+      {byQuestion&&q&&<table className="rr-breakdown">
       <thead><tr><th>Answers counted</th>{sides.map(({study})=><th key={study.id}>Round {study.round.ordinal}</th>)}</tr></thead>
       <tbody>{byQuestion.values.map(v=><tr key={v}>
         <th scope="row">{q.type==='rating'?'Rated '+v:v}</th>
@@ -167,7 +204,8 @@ function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Side
               onClick={()=>select(i,threads.findIndex(t=>t.answers[byQuestion.questionId]===v))}>{n} of {counts[i]?.total}</button>}</td>
         })}
       </tr>)}</tbody>
-    </table>}
+      </table>}
+    </details>
     {compatible&&<Verdict item={item} data={data} reload={reload}/>}
   </article>
 }
@@ -225,34 +263,48 @@ export function RoundsPage({id}:{id:string}){
   const {previous:p,current:c}=data
   const counted=data.findings.filter(f=>f.metric)
   const plain=data.findings.filter(f=>!f.metric)
+  const state=(s:Study)=>s.status==='closed'?'Closed':s.responses===s.capacity?'Complete':'Open'
+  const ready=!!c.responses&&data.findings.some(f=>{
+    const {byQuestion,compatible}=compareMetric(f,sides)
+    return f.status==='addressed'&&compatible&&(!byQuestion||f.after?.total)
+  })
+  const originalLabel=p.example&&c.example&&sides[0].study.task.includes('Auto-shield incoming funds   [On]')?
+    '“Auto-shield incoming funds”':''
+  const renamed=originalLabel&&data.changeNote.startsWith('Renamed the switch to ')
   return <div className="rr">
-    <div className="rs-back row"><a href="#studio"><ChevronLeft size={16}/> Studies</a>
-      {sides.map(({study})=><a key={study.id} href={'#study/'+study.id+'/results'}>Open round {study.round.ordinal}<ArrowRight size={15}/></a>)}
+    <nav className="rs-back row" aria-label="Study navigation">
+      <a href="#studio"><ChevronLeft size={16}/> Studies</a>
+      <a href={'#study/'+c.id+'/results'}>{c.title}</a>
+    </nav>
+    <div className="between rr-heading">
+      <h1>Round comparison</h1>
+      <div className="row">{sides.map(({study})=><a key={study.id} href={'#study/'+study.id+'/results'}>
+        Round {study.round.ordinal} · {state(study)} <ArrowRight size={15}/>
+      </a>)}</div>
     </div>
-    <h1>{c.title}</h1>
     <p className="rr-context">
-      {c.example&&p.example&&p.responses===c.responses?'A different synthetic group of '+p.responses+' tried each version.':<>
+      {c.example&&p.example&&p.responses===c.responses?'A different group of '+p.responses+' tried each version. Synthetic responses.':<>
         Separate invitation groups · {p.responses} {p.example?'synthetic ':''}{p.responses===1?'response':'responses'} in round {p.ordinal} and {c.responses} {c.example?'synthetic ':''}{c.responses===1?'response':'responses'} in round {c.ordinal}. Responses aren’t paired across rounds.
       </>}
     </p>
     <section className="rr-note">
-      <p><b>What changed</b> {data.changeNote}</p>
-      <details><summary>Compare tasks</summary>
+      <p><b>What changed</b> {renamed?data.changeNote.replace('the switch',originalLabel):data.changeNote}</p>
+      <details><summary>See both tasks</summary>
         <div>{sides.map(({study})=><div key={study.id}>
           <h3>Round {study.round.ordinal} · {when(study.created)}</h3>
           <p>{study.task}</p>
         </div>)}</div>
       </details>
     </section>
+    {ready&&<p className="rr-next"><b>Decision pending</b> Read the responses, then assess the change.</p>}
     {counted.map(item=><Moment key={item.id} item={item} data={data} sides={sides} reload={load}/>)}
     {plain.length>0&&<section className="rr-plain"><h2>Other findings from round {p.ordinal}</h2>
       {plain.map(item=><div key={item.id} className="rr-other"><h3>{item.statement}</h3>{item.quotes.map(q=><Citation key={q.threadId+q.text} id={p.id} quote={q}/>)}<Verdict item={item} data={data} reload={load}/></div>)}</section>}
     {!data.findings.length&&<p className="rr-empty">Round {p.ordinal} has no findings. <a href={'#study/'+p.id+'/results'}>Record one on round {p.ordinal}</a> to see it measured in both rounds.</p>}
-    <section className="rr-questions" aria-labelledby="rr-questions">
-      <div className="between"><h2 id="rr-questions">Every question in both rounds</h2>
-        <div className="rr-key" aria-hidden="true"><span className="rr-before">Round {p.ordinal}</span><span className="rr-after">Round {c.ordinal}</span></div></div>
+    <details className="rr-questions"><summary>Compare all questions</summary>
+      <div className="rr-key" aria-hidden="true"><span className="rr-before">Round {p.ordinal}</span><span className="rr-after">Round {c.ordinal}</span></div>
       {data.questions.map(q=><QuestionPair key={q.id+q.type} q={q} data={data} sides={sides}/>)}
-    </section>
+    </details>
     {data.later.length>0&&<section className="rr-later">
       <h2>Found in round {c.ordinal}</h2>
       {data.later.map(f=><div key={f.id} className="rr-other"><h3>{f.statement}</h3>
@@ -262,7 +314,7 @@ export function RoundsPage({id}:{id:string}){
     </section>}
     <div className="rr-fine">
       <p>A person with another invitation could take part twice. A difference between rounds can reflect who answered, as well as what changed.</p>
-      {(p.example||c.example)&&<p>The example responses are synthetic. No rewards were issued for them.</p>}
+
     </div>
   </div>
 }
