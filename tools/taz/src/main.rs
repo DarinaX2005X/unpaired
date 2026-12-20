@@ -58,9 +58,17 @@ fn destination(s: &str) -> Result<orchard::Address> {
         "expected R0 testnet address"
     );
     ensure!(a.encode(&net) == s);
+    // ZIP 316 preference order. Never fall back to a transparent receiver,
+    // and never silently discard unknown metadata or receiver types.
+    ensure!(a.metadata_items().is_empty());
     let items = a.items();
-    let [Receiver::Orchard(b)] = items.as_slice() else {
-        bail!("expected single Orchard receiver")
+    let b = match items.as_slice() {
+        [Receiver::Orchard(b)] => b,
+        [Receiver::Orchard(b), Receiver::Sapling(s)] => {
+            ensure!(sapling_crypto::PaymentAddress::from_bytes(s).is_some());
+            b
+        }
+        _ => bail!("expected Orchard with optional Sapling"),
     };
     Option::from(orchard::Address::from_raw_address_bytes(b)).context("bad receiver")
 }
@@ -514,7 +522,7 @@ mod tests {
         }
     }
     #[test]
-    fn only_testnet_single_orchard() {
+    fn reject_mainnet_transparent_and_self_destinations() {
         let key = synthetic();
         let ua = ua(&key).unwrap();
         assert_eq!(
@@ -531,6 +539,57 @@ mod tests {
         assert!(destination(&format!("{ua}x")).is_err());
         assert!(checked(&ua, &key).is_err());
     }
+    // Public interoperability vector. See README for the reproducible source.
+    // Never send funds to a public fixture.
+    const NOIR_UA: &str = "utest1dumh7z6x5xf4ay3wnkvc60uru4hu54y55u0t3xm78v2cqs5nk0zhsqspa4dqcpcj82hmtt049f30kx5z58yzxg3d7y3lpy69pg9vsdy7hdh2qfw8jj2u6vd46ztw7tzf88lydf8p3w7nre6zenfqeayq4e4njagajwvrmelywq76akhk";
+    const NOIR_ORCHARD: &str = "utest1sncndplmjvr6mfwtlevyugt95ywzr46f8yesvyvjgzyq5zj2nel3u8whfcuccz37wz4jjkn5pgszsn74fjc9s2gkrqfjw6l6hsh42cfg";
+
+    #[test]
+    fn noir_wallet_v2_3_selects_orchard() -> Result<()> {
+        let selected = destination(NOIR_UA)?;
+        assert_eq!(selected, destination(NOIR_ORCHARD)?);
+        let (_, _, ua) = Address::decode(NOIR_UA)?;
+        assert_eq!(ua.items().len(), 2);
+        assert!(destination(&ua.encode(&NetworkType::Main)).is_err());
+        let mut items: Vec<_> = ua.items().into_iter().map(Uitem::Data).collect();
+        items.push(Uitem::Data(Receiver::P2pkh([0; 20])));
+        let mixed = Address::try_from_items(Revision::R0, items)?;
+        assert!(destination(&mixed.encode(&NetworkType::Test)).is_err());
+        Ok(())
+    }
+
+    fn dual(key: &FullViewingKey, sapling: [u8; 43]) -> Result<String> {
+        let orchard = key.address_at(0u32, Scope::External).to_raw_address_bytes();
+        Ok(Address::try_from_items(
+            Revision::R0,
+            vec![
+                Uitem::Data(Receiver::Sapling(sapling)),
+                Uitem::Data(Receiver::Orchard(orchard)),
+            ],
+        )?
+        .encode(&NetworkType::Test))
+    }
+
+    #[test]
+    fn reject_invalid_alternates_and_self_payments() -> Result<()> {
+        let key = synthetic();
+        let (_, _, ua) = Address::decode(NOIR_UA)?;
+        let items = ua.items();
+        let [_, Receiver::Sapling(other)] = items.as_slice() else {
+            bail!("unexpected fixture")
+        };
+        let self_address = dual(&key, *other)?;
+        assert_eq!(destination(&self_address)?, key.address_at(0u32, Scope::External));
+        assert!(checked(&self_address, &key).is_err());
+        assert!(destination(&dual(&key, [255; 43])?).is_err());
+        let sapling_only = Address::try_from_items(
+            Revision::R0,
+            vec![Uitem::Data(Receiver::Sapling(*other))],
+        )?;
+        assert!(destination(&sapling_only.encode(&NetworkType::Test)).is_err());
+        Ok(())
+    }
+
     #[test]
     fn memo_limits_and_empty_marker() {
         assert!(valid_memo(&"🪴".repeat(128)));
@@ -605,12 +664,15 @@ mod tests {
         let (sk, note, path) = funded(12_500_000);
         let from = FullViewingKey::from(&sk);
         let to = synthetic();
+        let other = sapling_crypto::zip32::ExtendedSpendingKey::master(&[17; 32])
+            .context("invalid test key")?.default_address().1.to_bytes();
+        let target = destination(&dual(&to, other)?)?;
         let tx = payment(
             &sk,
             note,
             path,
             4_756_490,
-            to.address_at(0u32, Scope::External),
+            target,
             1_000_000,
             "test memo",
         )?;

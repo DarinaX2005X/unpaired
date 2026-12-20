@@ -34,6 +34,7 @@ See [Cargo.toml](../tools/taz/Cargo.toml) and [Cargo.lock](../tools/taz/Cargo.lo
 | Components | License |
 | --- | --- |
 | [librustzcash](https://github.com/zcash/librustzcash) crates zcash_address 0.15.1, zcash_client_backend 0.26.0, zcash_primitives 0.32.1, zcash_proofs 0.32.0, zcash_protocol 0.12.1 and zcash_transparent 0.13.1 | MIT or Apache-2.0 |
+| [sapling-crypto](https://github.com/zcash/sapling-crypto) 0.10.0 | MIT or Apache-2.0 |
 | [orchard](https://github.com/zcash/orchard) 0.17.0, [zcash_note_encryption](https://github.com/zcash/zcash_note_encryption) 0.5.1, incrementalmerkletree 0.9.2 | MIT or Apache-2.0 |
 | tokio 1.54.2, tonic 0.14.11 | MIT |
 | rand 0.10.5, hex 0.4.3, anyhow 1.0.105, serde_json 1.0.157 | MIT or Apache-2.0 |

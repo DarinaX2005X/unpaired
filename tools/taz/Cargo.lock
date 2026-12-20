@@ -2002,6 +2002,7 @@ dependencies = [
  "incrementalmerkletree",
  "orchard",
  "rand 0.10.5",
+ "sapling-crypto",
  "serde_json",
  "tokio",
  "tonic",

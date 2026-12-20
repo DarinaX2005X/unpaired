@@ -5,6 +5,7 @@ edition="2024"
 
 [dependencies]
 orchard="0.17"
+sapling-crypto={version="0.10",default-features=false}
 zcash_primitives="0.32.1"
 zcash_protocol="0.12.1"
 zcash_address="0.15.1"

@@ -187,7 +187,7 @@ function TestEvidence(){
 }
 
 const questions:[string,ReactNode][] = [
-  ['Do I need a wallet to take part?','You can take part without connecting a wallet. The sandbox uses a simulated wallet. On Zcash testnet, connect the local TAZ receiver or enter a supported Orchard-only testnet address in Treasury. Test coins (TAZ) have no monetary value.'],
+  ['Do I need a wallet to take part?','You can take part without connecting a wallet. The sandbox uses a simulated wallet. On Zcash testnet, use Noir Wallet, a local TAZ receiver or a supported shielded address in Treasury. Test coins (TAZ) have no monetary value.'],
   ['What if I can’t finish the task?','Tell the researcher where you stopped, answer the required questions and submit your feedback. Everyone who submits gets the same reward, whatever they said. Replying to later messages is optional.'],
   ['Can I collect the reward later?','Yes, during the claim window for your study. Keep your reward ticket until you claim, then save the separate receipt to check the payment. Treasury still needs to approve your claim.'],
   ['Could someone connect my answers to me?','Yes. A named invitation, details in your replies, a small group or the time of a claim can give you away. A shared device, network logs or the administrator running both services could also connect the records. Researchers can reduce the risk by shuffling invitations and opening claims together.'],

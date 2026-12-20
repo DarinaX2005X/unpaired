@@ -1,6 +1,6 @@
 # TAZ · supervised Zcash testnet payments
 
-This Linux CLI spends one recent Ironwood note at a time. It accepts a testnet revision 0 Unified Address with exactly one Orchard receiver. Ironwood uses that receiver for a version 3 note. A transparent, mixed, mainnet or unsupported address fails validation. The default destination is the locally initialized receiver. See the [operator guide](../../docs/testnet.md) for application integration and the [standalone evidence](../../docs/testnet-evidence.json) for the first payment.
+This Linux CLI spends one recent Ironwood note at a time. It accepts a testnet revision 0 Unified Address with one Orchard receiver and optionally one Sapling receiver. Ironwood uses that receiver for a version 3 note. A transparent receiver, a missing Orchard receiver, mainnet, unrecognized metadata or an unsupported address fails validation. The default destination is the locally initialized receiver. See the [operator guide](../../docs/testnet.md) for application integration and the [standalone evidence](../../docs/testnet-evidence.json) for the first payment.
 
 ## Build and initialize
 
@@ -87,3 +87,12 @@ Send saves the signed transaction with exclusive creation before attempting broa
 ## Limits
 
 The client trusts one TLS lightwallet service for chain data. It checks NU8 branch 42e13092, a six-hour tip-time tolerance, the requested transaction ID and compact-block inclusion on lookup. To spend, it reconstructs a witness from the previous frontier, scans for the nullifier, checks block continuity and verifies the final tree root against the same service. This is a limited light client. It does not independently validate consensus or monitor later reorganizations. The server can observe requested IDs, timing and the submitting connection. Inputs older than 10,000 confirmations require a different workflow. The private sender can recover the memo too. A public observer can check the transaction and its inclusion, while private amounts, addresses and memo verification depend on local evidence.
+
+
+## Noir Wallet compatibility
+
+[Noir Wallet 2.3.0](https://github.com/NoirWallet/noir-wallet/blob/v2.3.0/packages/extension/src/core/zcash/account-addresses.ts) uses the unified address as its shielded account address. That address can include both Orchard and Sapling. The [ZIP 316 receiver priority](https://zips.z.cash/zip-0316) selects Orchard in this case. TAZ checks the optional Sapling encoding with sapling-crypto, never sends to it and never falls back to a transparent receiver. Approval and the operator’s external-address restriction still apply.
+
+Run `cargo test --release --locked` in this directory. The public fixture in `noir_wallet_v2_3_selects_orchard` was generated with the [published wallet module](https://github.com/NoirWallet/noir-wallet/tree/v2.3.0/packages/extension/src/lib/wasm-pkg) at tag v2.3.0, using the public BIP39 all-zero 256-bit English test vector, an empty passphrase, test network and account index zero. Its `mnemonic_to_addresses` result has a 182-character unified address and a 110-character Orchard-only address. Both decode to the same Orchard destination. Never fund this public fixture.
+
+The offline payment test uses freshly generated synthetic data, selects Orchard from a two-receiver address and checks the decrypted memo, amount, change and an unrelated viewer. This tests address interoperability and offline transaction construction. It does not establish extension authorization, network inclusion or display in a funded wallet.

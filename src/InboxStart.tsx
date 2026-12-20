@@ -1,18 +1,19 @@
 import {ArrowRight, ArrowUpRight, MessagesSquare, ReceiptText, Ticket, Mail} from 'lucide-react'
 import type {Env} from '../shared/types'
 import {Crest} from './Field'
+import {Notice} from './ui'
 import './inboxStart.css'
 
-export function InboxStart({env}:{env:Env}){
+export function InboxStart({env,error}:{env:Env;error?:string}){
   const research=env.role==='research'
   const Primary=research?MessagesSquare:ReceiptText
   const Secondary=research?Mail:Ticket
   return <div className={'uis-start '+(research?'uis-research':'uis-treasury')}>
     <div className="uis-copy">
       <h1>{research?'Private inbox':'My receipts'}</h1>
-      <p>No saved items here. {research?
+      {error?<Notice kind="error">{error}</Notice>:<p>No saved items here. {research?
         'After a study, save your passes in this browser to come back for replies and rewards.':
-        'When you collect a reward, save the receipt in this browser to follow your payment.'}</p>
+        'When you collect a reward, save the receipt in this browser to follow your payment.'}</p>}
     </div>
     <div className="uis-pocket">
       <section className="uis-paper">

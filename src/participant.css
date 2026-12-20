@@ -185,3 +185,8 @@
   .up-entry:has(.ut-payment)>.up-prose{margin-top:12px;font-size:17px}
   .up-entry:has(.ut-payment)>.ui-btn{margin-top:20px}
 }
+.up-entry>p.up-sandbox-note{margin-top:12px;line-height:1.4;color:var(--ink)}
+.up-window-dates{display:block;margin-top:4px;font-variant-numeric:tabular-nums}
+.up-keep small{flex-basis:100%;color:var(--sub)}
+.up-study-exit{margin-top:16px;font-size:15px}
+@media(max-width:440px){.up-entry>p.up-sandbox-note{font-size:14px}}
