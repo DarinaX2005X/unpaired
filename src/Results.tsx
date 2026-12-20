@@ -1,3 +1,5 @@
+import {privateDetail} from '../shared/private-text.mjs'
+import {PrivacyCheck} from './PrivacyCheck'
 import {useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {ChevronDown, ChevronLeft, ChevronRight, Download, Lightbulb, MessagesSquare, Send} from 'lucide-react'
 import {api, Button, Empty, Intro, Modal, Notice, Reply, saveJSON, when} from './ui'
@@ -270,8 +272,9 @@ export function Responses({study,threads,threadId,findings,edit,update,quote,nav
   const draft=drafts[t.id]||emptyDraft
   const change=(fields:Partial<Draft>)=>setDrafts(d=>({...d,[current.id]:{...(d[current.id]||emptyDraft),...fields}}))
   const {mode,question}=draft
+  const blocked=!!privateDetail(draft[mode])||(mode!=='ask'&&!!privateDetail(question))
   async function send(){
-    if(busy||!draft[mode].trim())return
+    if(busy||blocked||!draft[mode].trim())return
     setBusy(true);setError('')
     try{
       const decision=mode==='ask'?{}:{decision:mode,...(question.trim()?{question:question.trim()}:{})}
@@ -334,10 +337,12 @@ export function Responses({study,threads,threadId,findings,edit,update,quote,nav
               <textarea aria-label="Decision details" required rows={3} maxLength={2000} value={draft[mode]} disabled={busy}
                 onChange={e=>change({[mode]:e.target.value})}/>
             </label>
+            <PrivacyCheck value={draft[mode]} replace={v=>change({[mode]:v})}/>
             <label className="field">Optional question
               <textarea rows={2} maxLength={500} value={question} disabled={busy} onChange={e=>change({question:e.target.value})}/>
             </label>
-            <Button type="submit" disabled={!draft[mode].trim()} busy={busy}><Send/> Send decision</Button>
+            <PrivacyCheck value={question} replace={v=>change({question:v})}/>
+            <Button type="submit" disabled={!draft[mode].trim()||blocked} busy={busy}><Send/> Send decision</Button>
           </form>}
         <p className="rs-hint">Only this thread receives your message. Leave out contact and wallet details. A reply is optional and never affects the reward.</p>
       </div>

@@ -1,3 +1,4 @@
+import {privateDetail} from '../shared/private-text.mjs'
 import {useEffect, useRef, useState} from 'react'
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eye, Plus, Wallet, Presentation, UsersRound, Info, Trash2, X, ChevronDown, ChevronLeft, Coins, CircleDot, Ellipsis, LetterText, PenLine, SlidersHorizontal, Star} from 'lucide-react'
 import type {Env, Finding, Question, Study, Setup} from '../shared/types'
@@ -98,6 +99,7 @@ function issue(s:Setup):[number,string,string]|undefined {
     }
   }
   if(!s.title) return [1,'title','Give the study a title.']
+  if(privateDetail(s.title)) return [1,'title','Remove private details from the title. Participants and Treasury can see it.']
   if(!s.intro) return [1,'intro','Tell participants why you’re asking.']
   if(!(s.closes>Date.now())) return [1,'closes','Choose a future closing date.']
   if(!s.capacity) return [1,'capacity','Choose between 1 and 200 participants.']
@@ -309,7 +311,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
   </div>
   const reward=<div className="ub-step ui-enter" key="reward">
     <h2 className="ub-ask">What will each person receive?</h2>
-    <p className="ub-help">{env.mode==='sandbox'?'Simulated rewards only. No coins are sent.':'Testnet coins have no cash value. Allow extra for fees. Publishing does not reserve funds.'} Everyone who submits qualifies, even if they skip the conversation.</p>
+    <p className="ub-help">{env.mode==='sandbox'?'Simulated rewards only. No coins are sent.':'Testnet coins have no cash value. Publishing does not reserve funds.'} Everyone who submits qualifies, even if they skip the conversation.</p>
     <div className="ub-ledger">
       <label className="ub-amount"><input id="ub-reward" type="text" inputMode="decimal" aria-label="TAZ per person" maxLength={12} value={d.reward} onChange={e=>edit({reward:e.target.value.replace(',','.')})}/>TAZ</label>
       <div className="ub-total" aria-live="polite">{budget?<><b>{money(budget)} total</b>for up to {slots(d.capacity)} {slots(d.capacity)===1?'person':'people'}</>:'Check the amount and group size to see the budget.'}</div>

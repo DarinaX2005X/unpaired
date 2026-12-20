@@ -8,7 +8,7 @@ export function prepareAnswers(answers) {
 // An uncertain outcome must keep all original recovery material intact.
 /** @param {{answers:Record<string,string>}} pending @param {string} code */
 export function editableDraft(pending,code) {
-  if (['BAD_INPUT','REQUIRED','TOO_LARGE'].includes(code)) {
+  if (['BAD_INPUT','REQUIRED','TOO_LARGE','PRIVATE_TEXT'].includes(code)) {
     return {draft:pending.answers,code}
   }
 }

@@ -24,6 +24,7 @@ SECOND_ASK = "Is that where you would look for Receive?"
 LATER_ANSWER = "I used Receive beside the balance."
 CHAT = "Read the team’s reply"
 REWARD = "Collect my reward"
+PASTE = "utest1" + "q" * 104
 
 
 @contextmanager
@@ -126,6 +127,13 @@ def answer(page, invite, choice, rating, comment):
     check_rating_center(page)
     evidence(page, "rating-" + str(page.viewport_size["width"]))
     button(page, "Continue").tap()
+    if comment == ANSWER:
+        page.get_by_role("textbox").fill("I copied " + PASTE)
+        expect(button(page, "Submit feedback")).to_be_disabled()
+        expect(page.get_by_role("alert")).to_contain_text("wallet address")
+        evidence(page, "paste-warning")
+        button(page, "Remove private details").tap()
+        expect(page.get_by_role("textbox")).to_have_value("I copied [removed]")
     page.get_by_role("textbox").fill(comment)
     button(page, "Submit feedback").tap()
     expect(page.get_by_role("link", name=CHAT)).to_be_visible(timeout=20000)
@@ -251,6 +259,10 @@ def journey(browser, research, treasury):
     chat, key = open_pass(participant, CHAT, research + "/#pass/")
     expect(chat.locator(".up-observation")).to_have_text(ANSWER)
     expect(chat.get_by_text(ASK, exact=True)).to_be_visible()
+    chat.get_by_label("Message", exact=True).fill("My wallet " + PASTE)
+    expect(button(chat, "Send message")).to_be_disabled()
+    chat.get_by_label("Message", exact=True).press("Control+Enter")
+    expect(button(chat, "Remove private details")).to_be_visible()
     chat.get_by_label("Message", exact=True).fill(REPLY)
     button(chat, "Send message").tap()
     expect(chat.get_by_text(REPLY, exact=True)).to_be_visible()
@@ -351,6 +363,7 @@ def journey(browser, research, treasury):
     compare_rounds(studio, fresh, research, policy)
     assert not any(value in "\n".join(traffic[research]) for value in payout)
     assert not any(value in "\n".join(traffic[treasury]) for value in private + [ANSWER, LATER_ANSWER])
+    assert all(PASTE not in str(data) for data in (traffic, report, finance))
     assert not faults, faults[0]
     print("PASS memo acknowledgement, JSON exports and cross-role traffic checks")
 

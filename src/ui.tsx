@@ -1,3 +1,5 @@
+import {privateDetail} from '../shared/private-text.mjs'
+import {PrivacyCheck} from './PrivacyCheck'
 import {useId, useRef, useEffect, useLayoutEffect, type ReactNode, type ComponentProps} from 'react'
 import {X, CircleCheck, CircleAlert, Info, LoaderCircle, ChevronDown, ArrowUp} from 'lucide-react'
 
@@ -113,11 +115,13 @@ export function Ticket({kind,title,children}:Titled & {kind:'conversation'|'rewa
 export function Reply({heading,label,value,set,send,busy,placeholder,limit=2000}:{heading:string;label:string;value:string;set:(s:string)=>void;send:()=>void;busy?:boolean;placeholder?:string;limit?:number}){
   const ref=useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(()=>{const el=ref.current!;el.style.height='auto';el.style.height=el.scrollHeight+'px'},[value])
-  return <form className="ui-reply" onSubmit={e=>{e.preventDefault();if(value.trim()&&!busy)send()}}>
+  const blocked=!!privateDetail(value)
+  return <form className="ui-reply" onSubmit={e=>{e.preventDefault();if(value.trim()&&!busy&&!blocked)send()}}>
     <span className="ui-reply-head" aria-hidden="true">{heading}</span>
-    <textarea ref={ref} aria-label={label} rows={2} maxLength={limit} placeholder={placeholder} value={value} disabled={busy}
+    <textarea ref={ref} autoComplete="off" spellCheck={false} aria-label={label} rows={2} maxLength={limit} placeholder={placeholder} value={value} disabled={busy}
       onChange={e=>set(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>
-    <Button type="submit" className="ui-round" aria-label="Send message" busy={busy} disabled={!value.trim()}>{!busy&&<ArrowUp/>}</Button>
+    <Button type="submit" className="ui-round" aria-label="Send message" busy={busy} disabled={!value.trim()||blocked}>{!busy&&<ArrowUp/>}</Button>
+      {blocked&&<PrivacyCheck value={value} replace={set}/>}
   </form>
 }

@@ -247,3 +247,9 @@ summary:is(:hover,:focus-visible){color:#103ad0}
 .ui-counts{display:grid;gap:16px;font-variant-numeric:tabular-nums}
 .ui-counts>div{padding:14px 18px;border-radius:17px;background:#ffffff91}
 .ui-counts .row{color:var(--sub);font-size:14px;margin-top:8px;gap:6px 18px}
+
+.ui-privacy-check{grid-column:1/-1;display:flex;align-items:flex-start;gap:10px;padding:14px 16px;border-radius:18px;background:#fff2e9;color:#7b302c;box-shadow:inset 0 0 0 1px #e8b5a2}
+.ui-privacy-check>svg{flex:none;margin-top:2px}
+.ui-privacy-check b,.ui-privacy-check p{font-size:15px;color:inherit}
+.ui-privacy-check .link{text-align:left;min-height:40px}
+.up-questions .ui-privacy-check{margin-top:12px}

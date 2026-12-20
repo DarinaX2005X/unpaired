@@ -1,3 +1,4 @@
+import {privateDetail} from '../shared/private-text.mjs'
 import { createHash, randomBytes } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
@@ -54,6 +55,10 @@ const random = (size = 16) => randomBytes(size).toString('base64url')
 const digest = data => createHash('sha256').update(data).digest('base64url')
 const fail = (status, code, message) => { throw Object.assign(new Error(message), {status, code}) }
 const invalid = () => fail(400, 'BAD_INPUT', 'Check the request fields and try again.')
+function protectResearch(...values) {
+  if (values.some(v => v && privateDetail(v)))
+    fail(422,'PRIVATE_TEXT','Remove wallet details or private links before sending.')
+}
 const used = () => fail(409, 'USED', 'This invitation has already been used.')
 // Bounds on growth that a pass holder or an open sandbox can cause.
 // Each side of a private thread may post this many messages.
@@ -311,6 +316,7 @@ export function createResearch(db, bridge, mode) {
       return {from,text}
     })
   function post(thread, author, {text,decision,question,declined,after}) {
+    protectResearch(text,question)
     write(() => {
       const history = messages(thread)
       const last = history.at(-1)
@@ -386,6 +392,7 @@ export function createResearch(db, bridge, mode) {
       }
       const prior = published()
       if (prior) return study(prior)
+      protectResearch(setup.title)
       checkWindow(setup)
       roomForStudy()
       // Round metadata is stored apart from the setup, so participants never receive it.
@@ -471,7 +478,8 @@ export function createResearch(db, bridge, mode) {
       if (returnKey === token) invalid()
       const hash = digest(token)
       const row = lookup(hash)
-      const data = validateAnswers(JSON.parse(row.setup).questions,answers)
+      const {questions} = JSON.parse(row.setup)
+      const data = validateAnswers(questions,answers)
       const returnHash = digest(returnKey)
       const fingerprint = digest(JSON.stringify([request,returnHash,data]))
       function replay(current) {
@@ -479,6 +487,9 @@ export function createResearch(db, bridge, mode) {
         return {reply:current.reply}
       }
       if (row.reply) return replay(row)
+      // Previously accepted submissions remain recoverable. New text cannot
+      // enter a thread or consume an invitation before this check passes.
+      protectResearch(...questions.filter(q=>q.type==='text').map(q=>answers[q.id]))
       requireOpen(row)
       const input = Buffer.from(request,'base64url')
       const modulus = Buffer.from(JSON.parse(row.publicJwk).n,'base64url')

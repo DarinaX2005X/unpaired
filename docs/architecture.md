@@ -177,3 +177,9 @@ Start with [shared types](../shared/types.ts) and Research validation. Extend th
 ## What remains unverified
 
 The local tests run the native sender offline and the application against stand-in signers, so the application has not been exercised against a live light wallet server since the two recorded trials. Real transaction expiry, mempool behaviour and chain reorganizations are untested, and a deployed operator binary may differ from the source in this repository. The checks show that known values do not cross between the two sides; they do not prove cryptographic unlinkability, and correlation through metadata, timing or free text is not ruled out. The public record check trusts one server. Several server processes on one database, sustained load and a human study have not been tested, and no independent security audit has been done.
+
+## Accidental disclosure
+
+The browser checks new written answers, replies, team messages and the study title for recognizable Zcash addresses and keys, sandbox destinations, private Unpaired links and the format of an acknowledgement phrase. It blocks sending detected text and offers an explicit edit for written responses and messages. No third-party service receives the text. The Research API separately refuses these patterns on new submissions and messages before storing them. A refused answer leaves its invitation usable. Exact replays of older accepted submissions retain their original recovery behavior.
+
+This is a narrow format check. It can miss altered text, names, contact information and ordinary words that reveal a person. It cannot erase existing records, protect against a malicious client sending information to the host, detect every secret, or guarantee anonymity. Other fields such as task instructions and finding statements can contain arbitrary text. The study title is shared with Treasury and participants. Review drafts and reports before using them.

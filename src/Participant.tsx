@@ -1,3 +1,5 @@
+import {privateDetail} from '../shared/private-text.mjs'
+import {PrivacyCheck} from './PrivacyCheck'
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Download, Coins, Wallet, RefreshCw, Inbox, Clock3, LogOut, MessagesSquare, ShieldCheck} from 'lucide-react'
 import type {Answers, Env, Conversation as Chat, Pass, Payment, Session, Setup} from '../shared/types'
@@ -406,6 +408,7 @@ function Questionnaire(props:QuestionnaireProps){
   const q=s.questions[index]
   const last=index===s.questions.length-1
   const missing=q?.required&&!answers[q.id]?.trim()
+  const unsafe=q?.type==='text'&&!!privateDetail(answers[q.id]??'')
   const change=(value:string)=>set(current=>({...current,[q.id]:value}))
   const seeded='example' in s&&s.example&&s.intro.includes('This is a text preview.')
   const reward=<span className="up-benefit"><Coins size={19}/>{money(s.reward)} {sandbox?'· simulated':'· testnet'}</span>
@@ -436,7 +439,7 @@ function Questionnaire(props:QuestionnaireProps){
       </Help>
     </div>:<form className="up-questions" key={q.id} onSubmit={e=>{
       e.preventDefault()
-      if(busy||missing)return
+      if(busy||missing||unsafe)return
       if(!last)go(index+1)
       else if(props.preview)props.close()
       else props.finish(answers)
@@ -455,11 +458,12 @@ function Questionnaire(props:QuestionnaireProps){
           {!q.required && answers[q.id] && <button type="button" className="link" onClick={()=>change('')}>Clear choice</button>}
         </>}
       </fieldset>
+      {unsafe&&<PrivacyCheck value={answers[q.id]} replace={change}/>}
       {(last||q.type==='text')&&<p className="up-tip">{q.type==='text'&&'Leave out personal details. '}{last&&!props.preview&&'Your answers are final once submitted.'}</p>}
       {!props.preview&&props.feedback}
       <div className="row up-navigation">
         <Button tone="soft" aria-label="Previous" disabled={busy} onClick={()=>go(index-1)}><ArrowLeft/></Button>
-        <Button type="submit" busy={busy} disabled={missing}>{last?(props.preview?'Finish preview':'Submit feedback'):'Continue'} <ArrowRight/></Button>
+        <Button type="submit" busy={busy} disabled={missing||unsafe}>{last?(props.preview?'Finish preview':'Submit feedback'):'Continue'} <ArrowRight/></Button>
       </div>
     </form>}
   </div>

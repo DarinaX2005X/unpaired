@@ -394,3 +394,29 @@ test('signing a reward ticket leaves the process responsive to other requests', 
   const worst = Math.max(...lateness)
   assert.ok(worst < 250,'the event loop stalled for ' + Math.round(worst) + ' ms during a ' + Math.round(total) + ' ms submission')
 })
+
+test('wallet details and bearer links never enter new answers, messages or the shared title', async t => {
+  const {r,policies} = fixture(t)
+  const marker='utest1'+'q'.repeat(70)
+  await assert.rejects(r.publish({setup:{...setup,title:marker}}),{code:'PRIVATE_TEXT'})
+  assert.equal(policies.size,0)
+  const {id}=await r.publish({setup})
+  const token=secret(), returnKey=secret()
+  await r.invite({id,hashes:[await invitationHash(token)]})
+  const session=await r.enter({token})
+  const pub=await crypto.subtle.importKey('jwk',session.publicKey,{name:'RSA-PSS',hash:'SHA-384'},true,['verify'])
+  const {request}=await blind(pub,id)
+  const answers={score:'2',found:'No',note:'I copied '+marker}
+  await assert.rejects(r.submit({token,returnKey,request,answers}),err=>
+    err.code==='PRIVATE_TEXT'&&!err.message.includes(marker))
+  assert.deepEqual((await r.report({id})).answers,[])
+  assert.equal((await r.enter({token})).id,id)
+  answers.note='I copied the wrong field.'
+  await r.submit({token,returnKey,request,answers})
+  const threadId=(await r.results({id})).threads[0].id
+  await assert.rejects(r.respond({returnKey,text:'Try https://example.org/#claim/'+secret()}),{code:'PRIVATE_TEXT'})
+  await assert.rejects(r.followup({id,threadId,text:marker}),{code:'PRIVATE_TEXT'})
+  await assert.rejects(r.followup({id,threadId,text:'Updated',decision:'changed',question:'FA34-ACED-1234-00A2?'}),{code:'PRIVATE_TEXT'})
+  assert.deepEqual((await r.conversation({returnKey})).messages,[])
+  assert.deepEqual((await r.report({id})).answers,[answers])
+})
