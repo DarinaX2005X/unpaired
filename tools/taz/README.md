@@ -38,7 +38,7 @@ Alternatively, run Windows Node from the web repository root. The helper runs th
 node tools/taz/connect.mjs --wsl-dir /home/me/private-wallet
 ```
 
-1. In the same computer’s browser, open the reward in local testnet Treasury at `http://127.0.0.1:4332`. For a sandbox address check only, append `--origin http://127.0.0.1:4322` to the command and use that origin. Sandbox claims still use simulated destinations.
+1. In the same computer’s browser, open the reward in local testnet Treasury at `http://127.0.0.1:4332`. For a testnet Treasury configured with `UNPAIRED_TREASURY_LOCALHOST=1`, append `--origin http://localhost:4332` instead. For a sandbox address check only, append `--origin http://127.0.0.1:4322` to the command and use that origin. Sandbox claims still use simulated destinations.
 2. Enter the eight digits from the terminal in Treasury. Always compare the **entire** returned address with the terminal before using it. Stop if anything differs. The same receiver profile returns the same address each time, so reusing it can link claims in Treasury.
 3. The helper stops after one successful response, five code attempts or three minutes. Press Ctrl+C to stop sooner. After an interruption, run the command again to get a new code. If the browser cannot reach loopback in WSL, use Windows Node as above or copy the address manually.
 

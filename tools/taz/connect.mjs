@@ -32,7 +32,7 @@ function readAddress(exec, directory) {
 export async function connect(args, {exec = execFileSync, port = 4387, ttl = lifetime, display = console.log} = {}) {
   const {values} = parseArgs({args, options: {origin: {type: 'string'}, 'wsl-dir': {type: 'string'}}})
   const origin = values.origin ?? treasury
-  if (![treasury, check].includes(origin)) throw Error('Unsupported origin.')
+  if (![treasury, check, 'http://localhost:4332'].includes(origin)) throw Error('Unsupported origin.')
   const directory = values['wsl-dir']
   if (directory !== undefined && (process.platform !== 'win32' || !directory.startsWith('/'))) {
     throw Error('Expected an absolute WSL path on Windows.')

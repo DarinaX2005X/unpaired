@@ -7,7 +7,8 @@ import './walletConnection.css'
 
 export function canPair(env:Env) {
   const expected='http://127.0.0.1:'+(env.mode==='testnet'?'4332':'4322')
-  return env.role==='treasury' && env.treasuryUrl===expected && location.origin===expected
+  const allowed=env.treasuryUrl===expected || (env.mode==='testnet'&&env.treasuryUrl==='http://localhost:4332')
+  return env.role==='treasury' && allowed && location.origin===env.treasuryUrl
 }
 
 // Local receive-only pairing. Never include a ticket, role key, receipt or study ID.
@@ -67,7 +68,7 @@ function NativePair({env,onAddress}:{env:Env,onAddress?:(address:string)=>void})
       <details>
         <summary>How to get a code</summary>
         <p>In your own TAZ wallet folder, run the connector from your copy of Unpaired. Replace the path below with its full location.</p>
-        <code className="wc-command">node /path/to/unpaired/tools/taz/connect.mjs{env.mode==='sandbox'?' --origin http://127.0.0.1:4322':''}</code>
+        <code className="wc-command">node /path/to/unpaired/tools/taz/connect.mjs{env.treasuryUrl==='http://127.0.0.1:4332'?'':' --origin '+env.treasuryUrl}</code>
         <p>Use an initialized testnet receiver. The code expires after three minutes and works once. Never enter a seed phrase or private key.</p>
       </details>
       <form onSubmit={e=>{e.preventDefault();void pair()}}>

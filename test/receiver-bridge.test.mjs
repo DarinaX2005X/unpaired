@@ -116,11 +116,22 @@ test('receiver fails closed on unknown options or untrusted output', async () =>
   let calls = 0
   const opts = {port: 0, exec() { calls++ }, display() { throw Error('Unexpected output') }}
   for (const args of [['--origin', 'https://example.org'], ['--origin', treasury + '/'],
-    ['--origin', 'http://localhost:4332'], ['--wsl-dir', 'relative'], ['--port', '80'], ['sender']]) {
+    ['--origin', 'http://localhost:4331'], ['--wsl-dir', 'relative'], ['--port', '80'], ['sender']]) {
     await assert.rejects(connect(args, opts))
   }
   assert.equal(calls, 0)
   for (const output of ['broken', '{}', '{"address":"u1invalid"}', JSON.stringify({address, other: true})]) {
     await assert.rejects(connect([], {...opts, exec: () => output}))
   }
+})
+
+test('the extension-enabled Treasury can use a local receiver only when explicitly selected', async t => {
+  const origin = 'http://localhost:4332'
+  const {send,closed} = await fixture(t,['--origin',origin])
+  assert.equal((await send()).status,403)
+  assert.equal((await send({headers:{origin:sandbox}})).status,403)
+  const result=await send({headers:{origin}})
+  assert.equal(result.status,200)
+  assert.equal(result.headers['access-control-allow-origin'],origin)
+  await closed
 })

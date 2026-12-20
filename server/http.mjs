@@ -141,7 +141,8 @@ export function createServer({ role, mode, researchUrl, treasuryUrl, handlers, a
   // The one-shot, receive-only connector runs on the participant's machine.
   // No remote client or Research page can initiate this browser request.
   const receiverOrigin = mode === 'testnet' ? 'http://127.0.0.1:4332' : 'http://127.0.0.1:4322'
-  const policy = role === 'treasury' && current.origin === receiverOrigin
+  const nativeAccess = current.origin === receiverOrigin || (mode === 'testnet' && current.origin === 'http://localhost:4332')
+  const policy = role === 'treasury' && nativeAccess
     ? {...headers, 'Content-Security-Policy': headers['Content-Security-Policy']
         .replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:4387/receive")}
     : headers

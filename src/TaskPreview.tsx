@@ -9,8 +9,11 @@ export function TaskPreview({task}:{task:string}){
   const match=paymentBlock.exec(task.replaceAll('\r\n','\n'))
   if(!match)return <div className="ut-task ut-text"><p dir="auto">{task}</p></div>
   const [,prompt,amount,memo,hint,fee]=match
+  const instruction=prompt==='Imagine paying a friend for lunch. Read the payment preview below and decide who could read the memo.'
+    ? 'Imagine paying a friend for lunch. Look at the preview and decide who can read the memo.'
+    : prompt
   return <div className="ut-task">
-    <p className="ut-prompt" dir="auto">{prompt}</p>
+    <p className="ut-prompt" dir="auto">{instruction}</p>
     <figure className="ut-payment">
       <figcaption><Eye size={16} aria-hidden/>Read-only preview</figcaption>
       <div className="ut-send">Send <strong>{amount}</strong></div>
