@@ -1,3 +1,4 @@
+import {groupEvidence,sameGroup,matchingOptions} from '../shared/review.mjs'
 import {privateDetail} from '../shared/private-text.mjs'
 import { createHash, randomBytes } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
@@ -87,6 +88,14 @@ const setupSchema = z.strictObject({
 // Findings are the researcher's own conclusions. They live in Research only and never reach Treasury.
 export const findingLimit = 20
 export const quoteLimit = 5
+const groupSize = z.int().min(0).max(200)
+const reviewedGroup = z.strictObject({
+  responses:groupSize,
+  memo:z.strictObject({confirmed:groupSize,acknowledged:groupSize}).nullable()
+})
+const reviewSchema = z.strictObject({
+  revision:z.int().positive(),reason:text(500),previous:reviewedGroup,current:reviewedGroup
+})
 const findingSchema = z.strictObject({
   id:safe, statement:text(280),
   quotes:z.array(z.strictObject({threadId:safe, text:text(300)})).max(quoteLimit),
@@ -546,7 +555,8 @@ export function createResearch(db, bridge, mode) {
           // A repeated save of the same content is a replay and succeeds. A different save needs the latest revision.
           if (revision !== row.revision) fail(409,'CONFLICT','This finding changed in another tab. Reload it before saving.')
           // A new count makes an earlier check meaningless, so the finding waits for a new check.
-          const recount = row.checked && canonical(JSON.parse(row.content).metric) !== canonical(finding.metric)
+          const recount = row.checked && (JSON.parse(row.checked).review ||
+            canonical(JSON.parse(row.content).metric) !== canonical(finding.metric))
           db.prepare(`UPDATE findings SET content=?,revision=revision+1,updated=?,
             status=CASE WHEN ? THEN 'addressed' ELSE status END,checked=CASE WHEN ? THEN NULL ELSE checked END
             WHERE study=? AND id=?`).run(content,now,recount ? 1 : 0,recount ? 1 : 0,id,finding.id)
@@ -570,19 +580,41 @@ export function createResearch(db, bridge, mode) {
     },
     // After a later round, records whether the change fixed what the finding describes.
     async checkFinding(body) {
-      const {id,findingId,roundId,outcome,count,total} = parse({
+      const {id,findingId,roundId,outcome,count,total,review} = parse({
         id:safe,findingId:safe,roundId:safe,outcome:z.enum(['verified','persists']),
-        count:z.int().min(0).max(200).optional(),total:z.int().min(1).max(200).optional()
+        count:z.int().min(0).max(200).optional(),total:z.int().min(1).max(200).optional(),
+        review:reviewSchema.optional()
       },body)
-      study(id)
-      laterRound(id,roundId)
-      const later = study(roundId)
+      protectResearch(review?.reason)
       return write(() => {
+        const earlier = study(id)
+        laterRound(id,roundId)
+        const later = study(roundId)
         const row = findingRow(id,findingId)
+        const prior = row.checked && JSON.parse(row.checked)
+        // Replay a lost success even when more data arrived in the meantime.
+        if (prior?.review && prior.roundId===roundId && prior.outcome===outcome && review) {
+          const {baseline,...saved}=prior.review
+          if (canonical(saved)===canonical(review) &&
+              (count===undefined ? total===undefined : count===prior.count && total===prior.total)) return findingView(row)
+        }
+        if (review) {
+          if (row.revision!==review.revision || !sameGroup(review.previous,groupEvidence(earlier)) ||
+              !sameGroup(review.current,groupEvidence(later))) {
+            fail(409,'REVIEW_CHANGED','The finding or group totals changed. Refresh the comparison before deciding.')
+          }
+          if (!later.responses) fail(422,'NO_ANSWERS','Wait for the later group to respond.')
+        } else if (prior?.review) {
+          fail(409,'REVIEW_CHANGED','Refresh the comparison to update a recorded decision.')
+        }
         if (row.status === 'open') fail(409,'FINDING_STATE','Record the change before checking this finding in a later round.')
         const {metric} = JSON.parse(row.content)
         let result
         if (metric && 'questionId' in metric) {
+          if (review && !matchingOptions(earlier.questions.find(q=>q.id===metric.questionId),
+              later.questions.find(q=>q.id===metric.questionId))) {
+            fail(422,'NOT_COMPARABLE','The question type or choices changed between rounds.')
+          }
           // A counted metric is measured from the later round's answers, never typed in.
           if (count !== undefined || total !== undefined) invalid()
           result = measure(roundId,metric)
@@ -593,11 +625,12 @@ export function createResearch(db, bridge, mode) {
           if (total !== undefined && total > later.responses) fail(422,'FINDING','The total cannot exceed the responses in that round.')
           result = count === undefined ? {count:null,total:null} : {count,total}
         }
-        const prior = row.checked && JSON.parse(row.checked)
-        if (prior && row.status === outcome && prior.roundId === roundId &&
+        if (!review && prior && row.status === outcome && prior.roundId === roundId &&
             prior.count === result.count && prior.total === result.total) return findingView(row)
+        const check={roundId,outcome,...result,at:Date.now()}
+        if (review) check.review={...review,baseline:measure(id,metric)}
         db.prepare('UPDATE findings SET status=?,checked=?,revision=revision+1,updated=? WHERE study=? AND id=?')
-          .run(outcome,JSON.stringify({roundId,outcome,...result,at:Date.now()}),Date.now(),id,findingId)
+          .run(outcome,JSON.stringify(check),check.at,id,findingId)
         return findingView(findingRow(id,findingId))
       })
     },

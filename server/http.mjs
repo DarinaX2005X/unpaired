@@ -27,7 +27,7 @@ const routes = {
       studies: [], publish: ['setup', 'requestId?'], close: ['id'], invite: ['id', 'hashes'],
       results: ['id'], followup: ['id', 'threadId', 'text', 'decision?', 'question?'], report: ['id'],
       saveFinding: ['id', 'finding', 'revision?'], addressFinding: ['id', 'findingId', 'changeNote'],
-      checkFinding: ['id', 'findingId', 'roundId', 'outcome', 'count?', 'total?'],
+      checkFinding: ['id', 'findingId', 'roundId', 'outcome', 'count?', 'total?', 'review?'],
       removeFinding: ['id', 'findingId'], compareRounds: ['id'],
     },
   },

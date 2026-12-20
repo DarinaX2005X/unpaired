@@ -333,3 +333,45 @@ test('synthetic example responses are written only to example studies and can ne
   // The participant side still works through the conversation pass.
   assert.equal((await r.respond({returnKey: keys[0], text: 'Hello'})).messages.length, 1)
 })
+
+test('decisions bind to the reviewed response and memo totals, survive retries and stay private', async t => {
+  const {r, bridge, policies} = fixture(t)
+  const release = {...setup, memoTest:true}
+  const first = await r.publish({setup:release}, true)
+  const second = await r.publish({setup:{...release,round:{previousId:first.id,changeNote:'Reworded'}}}, true)
+  const {keys} = await answer(r,first.id,[[1,'4'],[0,'5']])
+  await answer(r,second.id,[[0,'3']])
+  let returns = 0
+  bridge.stats = () => ({claimed:1, submitted:1, confirmed:1, acknowledged:returns})
+  const finding = {id:'signal',statement:'A label was unclear.',metric:misread,quotes:[]}
+  await r.saveFinding({id:first.id,finding})
+  const start = await r.addressFinding({id:first.id,findingId:finding.id,changeNote:'Reworded'})
+  const memo = {confirmed:1,acknowledged:0}
+  const review = {revision:start.revision,reason:'Private next step',previous:{responses:2,memo},current:{responses:1,memo}}
+  const input = {id:first.id,findingId:finding.id,roundId:second.id,outcome:'persists',review}
+  const check = override => r.checkFinding({...input,review:{...review,...override}})
+  await assert.rejects(check({current:{responses:0,memo}}),{code:'REVIEW_CHANGED'})
+  await assert.rejects(check({current:{responses:1,memo:{...memo,address:'misfiled'}}}),{code:'BAD_INPUT'})
+  await assert.rejects(check({reason:'https://site.invalid/#pass/'+secret()}),{code:'PRIVATE_TEXT'})
+  const saved = await check()
+  assert.deepEqual(saved.check.review,{...review,baseline:{count:1,total:2}})
+  assert.deepEqual([saved.check.count,saved.check.total],[0,1])
+  assert.deepEqual(await check(),saved)
+  await assert.rejects(check({reason:'Overwrite from stale tab'}),{code:'REVIEW_CHANGED'})
+  await assert.rejects(r.checkFinding({...input,review:undefined}),{code:'REVIEW_CHANGED'})
+  returns = 1
+  await assert.rejects(check({revision:saved.revision}),{code:'REVIEW_CHANGED'})
+  await answer(r,second.id,[[2,'2']])
+  assert.deepEqual(await check(),saved)
+  const compare = await r.compareRounds({id:second.id})
+  assert.deepEqual(compare.findings[0].after,{count:1,total:2})
+  assert.equal(compare.findings[0].check.total,1)
+  assert.equal(compare.findings[0].check.review.current.memo.acknowledged,0)
+  assert.equal((await r.report({id:first.id})).findings[0].check.review.reason,review.reason)
+  assert.ok(!JSON.stringify(await r.conversation({returnKey:keys[0]})).includes(review.reason))
+  assert.ok(!JSON.stringify([...policies.values()]).includes(review.reason))
+  const now = {confirmed:1,acknowledged:1}
+  const fresh = await check({revision:saved.revision,previous:{responses:2,memo:now},current:{responses:2,memo:now}})
+  assert.equal(fresh.revision,saved.revision+1)
+  assert.equal(fresh.check.total,2)
+})

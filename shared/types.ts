@@ -26,9 +26,11 @@ export type Count = {count:number; total:number}
 export type Metric = {questionId:string; values:string[]} | Count
 export type Quote = {threadId:string; text:string}
 export type FindingStatus = 'open'|'addressed'|'verified'|'persists'
+export type ReviewGroup = {responses:number;memo:{confirmed:number;acknowledged:number}|null}
+export type Review = {revision:number;reason:string;previous:ReviewGroup;current:ReviewGroup}
 export type Finding = {
  id:string; statement:string; quotes:Quote[]; metric:Metric|null; status:FindingStatus; changeNote:string|null
- check:{roundId:string; outcome:'verified'|'persists'; count:number|null; total:number|null; at:number}|null
+ check:{roundId:string; outcome:'verified'|'persists'; count:number|null; total:number|null; at:number; review?:(Review & {baseline:Count|null})}|null
  revision:number; created:number; updated:number; measure:Count|null
 }
 export type Summary = {answered:number; skipped:number; counts?:{value:string;count:number}[]; average?:number|null}

@@ -342,13 +342,15 @@ async function experiment(state) {
 
   await step('researcher checks the finding against the later responses', async () => {
     const finding = state.findings[0]
-    const checked = await ok(R, 'checkFinding', {id: study.id, findingId: finding.id, roundId: next.id, outcome: 'verified'})
+    const review = {revision: finding.revision, reason: keep('Private decision ' + marker()),
+      previous: {responses: 2, memo: null}, current: {responses: 1, memo: null}}
+    const checked = await ok(R, 'checkFinding', {id: study.id, findingId: finding.id, roundId: next.id, outcome: 'verified', review})
     const at = checked.check?.at
     expect(validTime(at) && at >= finding.updated && validTime(checked.updated) && checked.updated >= at,
       'invalid check timestamps')
     const after = {count: 0, total: 1}
     state.findings[0] = {...finding, updated: checked.updated, status: 'verified', revision: 3,
-      check: {roundId: next.id, outcome: 'verified', ...after, at}}
+      check: {roundId: next.id, outcome: 'verified', ...after, at, review: {...review, baseline: {count: 1, total: 2}}}}
     comparison = await ok(R, 'compareRounds', {id: next.id})
     expect(comparison.previous.id === study.id && comparison.current.id === next.id &&
       comparison.changeNote === nextSetup.round.changeNote && comparison.findings.length === 1 &&
@@ -384,6 +386,7 @@ async function experiment(state) {
   researchOnly.set('participant message', people.positive.unprompted)
   researchOnly.set('study task text', taskMarker)
   for (const [i, threadId] of state.threadIds.entries()) researchOnly.set('thread id ' + (i + 1), threadId)
+  researchOnly.set('decision reason', state.findings[0].check.review.reason)
   researchOnly.set('finding statement', state.findings[0].statement)
   researchOnly.set('finding change', state.findings[0].changeNote)
   researchOnly.set('next task marker', nextTaskMarker)
@@ -469,6 +472,8 @@ async function experiment(state) {
       'unexpected study fields or values')
     testCopy(auditTreasury, laterFinance, later.treasury, c => { c.fund.changeNote = nextSetup.round.changeNote },
       'contains next change')
+    research(c => { c.findings[0].check.review.current.threadId = state.threadIds[0] }, 'unexpected finding fields or values')
+    research(c => { c.findings[0].check.review.baseline.address = 'misfiled' }, 'unexpected finding fields or values')
     const missed = taints.filter(t => !t.caught).map(t => t.reason)
     expect(missed.length === 0, 'auditor missed: ' + missed.join(', '))
     expect(auditTreasury(finance, treasuryExpect).length === 0 && auditResearch(report, researchExpect).length === 0 &&

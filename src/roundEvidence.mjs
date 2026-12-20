@@ -13,17 +13,7 @@ export function evidenceFor(threads, metric, quotes) {
   return threads.filter(t => metric.values.includes(t.answers[metric.questionId]))
 }
 
-/**
- * @param {import('../shared/types').Question | undefined} before
- * @param {import('../shared/types').Question | undefined} after
- */
-export function matchingOptions(before, after) {
-  if (!before || before.type !== after?.type) return false
-  if (before.type === 'rating') return true
-  if (before.type !== 'choice') return false
-  const options = after.options ?? []
-  return before.options?.length === options.length && before.options.every(o => options.includes(o))
-}
+export {matchingOptions} from '../shared/review.mjs'
 
 /** @param {string} count @param {string} total @param {number} responses */
 export function validCount(count, total, responses) {
