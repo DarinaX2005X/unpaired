@@ -5,7 +5,7 @@ import type { Env, Finding, Study, Thread } from '../shared/types'
 import { api, AppError, secret, money, when, saveJSON, copy, Button, Intro, Notice, Modal } from './ui'
 import { invitationHash } from '../shared/invitations.mjs'
 import {readDraft,readPending} from '../shared/publication.mjs'
-import { Results, Responses, Comparison } from './Results'
+import { Results, Responses, Comparison, useViewTask } from './Results'
 import { Findings, useFindingDialogs } from './Findings'
 import RoundsPage from './Rounds'
 import {SummaryExport} from './SummaryExport'
@@ -75,7 +75,7 @@ export default function Studio({env,parts}:{env:Env,parts:string[]}) {
   const [page,id,tab,threadId] = parts
   return <div className="rs">
     {page==='study' && id ? <DetailPage key={id} id={id} tab={tab} threadId={threadId} env={env}/> :
-      page==='rounds' && id ? <RoundsPage key={id} id={id}/> : <Library key={page+id} env={env} compare={page==='compare'}/>}
+      page==='rounds' && id ? <RoundsPage key={id} id={id}/> : <Library key={parts.join('/')} env={env} compare={page==='compare'}/>}
   </div>
 }
 
@@ -113,6 +113,7 @@ function Library({compare,env}:{compare:boolean,env:Env}) {
     </a>)}
     {drafts.length>0&&<section className="rs-drafts">
       <h2>Continue on this device</h2>
+      {env.mode==='testnet'&&<p className="muted">Signing out leaves study drafts in this browser. Discard them in the editor before sharing the device.</p>}
       {drafts.map(d=><a key={d.href} href={d.href}><FilePenLine/><b>{d.title}</b><span>{d.pending?'Check publication':'Resume draft'} <ArrowRight/></span></a>)}
     </section>}
     {list.length>0&&<Shelf studies={list}/>}
@@ -209,6 +210,7 @@ function StudyRow({study:s,project,compare}:{study:Study,project?:string,compare
 
 const tabs = {results:'Results',invite:'Invitations',responses:'Responses',setup:'Study details'}
 function DetailPage({id,tab,threadId,env}:{id:string,tab?:string,threadId?:string,env:Env}) {
+  const beginExport=useViewTask(tab)
   const [data,setData] = useState<Detail>()
   const [error,setError] = useState('')
   const [pending,setPending] = useState('')
@@ -268,7 +270,9 @@ function DetailPage({id,tab,threadId,env}:{id:string,tab?:string,threadId?:strin
       <Button tone="ghost" onClick={()=>go('new/'+id)}><Copy/> Duplicate</Button>
       {active==='results'&&<span className="rs-download">
       <Button tone="soft" title="Private report including raw answers and findings" busy={pending==='report'} disabled={!!pending} onClick={()=>run('report',async()=>{
-        saveJSON('study-'+id+'.json',await api('report',{id}))
+        const current=beginExport()
+        const report=await api('report',{id}).catch(error=>{if(current())throw error})
+        if(current())saveJSON('private-study-'+id+'.json',report)
       })}><Download/> Export report</Button>
       <small>Private · raw answers</small></span>}
       {active==='results'&&<SummaryExport study={s} threads={threads} mode={env.mode}/>}

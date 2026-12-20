@@ -6,6 +6,7 @@ import type {Env} from '../shared/types'
 import {api, Button, Intro, Logo, Notice, sessionName} from './ui'
 import Studio, {forgetPrivateLinks, hasPrivateLinks} from './Studio'
 import Treasury from './Treasury'
+import {useViewTask} from './Results'
 import Participant from './Participant'
 import Builder from './Builder'
 import Home from './Home'
@@ -13,11 +14,13 @@ import {Field} from './Field'
 import {NoirWallet} from './NoirWallet'
 
 function Login({env,done}:{env:Env,done:(env:Env)=>void}){
+  const beginLogin=useViewTask()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     if(busy) return
+    const current=beginLogin()
     const input = event.currentTarget.elements.namedItem('key') as HTMLInputElement
     const key = input.value.trim()
     input.value=''
@@ -25,6 +28,7 @@ function Login({env,done}:{env:Env,done:(env:Env)=>void}){
     setError('')
     try{
       const next = await api<Env>('env',{},key)
+      if(!current())return
       if(!next.admin || next.role!==env.role || next.mode!==env.mode){
         setError('Check your operator key for this service and try again.')
         return
@@ -37,6 +41,7 @@ function Login({env,done}:{env:Env,done:(env:Env)=>void}){
   }
   return <form className="panel ui-login stack" onSubmit={submit}>
     <Intro title={env.role==='research'?'Research Studio':'Private Treasury'}>Sign in with your operator key. It stays in this tab until you sign out or close the tab.</Intro>
+    {env.role==='research'&&<p className="muted">Study drafts stay in this browser after sign-out. Discard them in the editor before sharing this device.</p>}
     <label className="field">Operator key<input type="password" name="key" autoComplete="off" required/></label>
     {error&&<Notice kind="error">{error}</Notice>}
     <Button type="submit" busy={busy}>Sign in <ArrowRight/></Button>
@@ -91,6 +96,7 @@ function Shell(){
     catch {window.alert('Unable to clear the operator key from session storage. Close this tab and clear site data.')}
     forgetPrivateLinks()
     setEnv(current=>current && {...current,admin:false})
+    if(participant)return
     setHash('#admin')
     location.replace('#admin')
   }
@@ -106,12 +112,15 @@ function Shell(){
           <a href={env.treasuryUrl+'/#treasury'} target="_blank" rel="noopener noreferrer">Treasury <ArrowUpRight/></a>}
         <a href="#inbox"><Inbox aria-hidden/>{research?'Private inbox':'My receipts'}</a>
         {!sandbox&&env.admin&&<button onClick={logout}>Sign out</button>}
-      </nav>||<span/>}
+      </nav>||(!sandbox&&env.admin?
+        <nav className="ui-nav" aria-label="Operator session">
+          <button onClick={logout}>Sign out of {research?'Studio':'Treasury'}</button>
+        </nav>:<span/>)}
       <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<><b>Zcash testnet</b><span>No real funds</span></>}</div>
     </div></header>
     <main className={home||participant?'ui-wide':'ui-page'}>
       {participant?<Participant {...props}/>:home?<Home {...props}/>:demo?<Sample/>:login?
-        <Login env={env} done={current=>{setEnv(current);if(page==='admin') location.replace('#'+operator)}}/>:
+        <Login key={hash} env={env} done={current=>{setEnv(current);if(page==='admin') location.replace('#'+operator)}}/>:
         treasury?<Treasury key={hash} {...props}/>:studio?page==='new'?<Builder key={hash} {...props}/>:<Studio {...props}/>:
         <Notice kind="error">This link is unavailable. Open the original link on the service that issued it.</Notice>}
     </main>

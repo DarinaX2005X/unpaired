@@ -1,9 +1,30 @@
-import {useState,useEffect,useRef,type ReactNode} from 'react'
+import {useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {ChevronDown, ChevronLeft, ChevronRight, Download, Lightbulb, MessagesSquare, Send} from 'lucide-react'
 import {api, Button, Empty, Intro, Modal, Notice, Reply, saveJSON, when} from './ui'
 import type {Study,Thread,Answers,Question,Finding as SavedFinding} from '../shared/types'
 import {Quotation} from './Field'
 export {Quotation}
+
+// Keep delayed actions tied to the current view. Checking the URL alone would
+// allow a response from a previous visit after navigating away and back.
+export function useViewTask(scope=''){
+  const revision=useRef(0)
+  useLayoutEffect(()=>{
+    const leave=()=>{revision.current++}
+    window.addEventListener('pagehide',leave)
+    window.addEventListener('hashchange',leave)
+    return ()=>{
+      leave()
+      window.removeEventListener('pagehide',leave)
+      window.removeEventListener('hashchange',leave)
+    }
+  },[scope])
+  return ()=>{
+    const current=revision.current
+    const url=location.href
+    return ()=>current===revision.current&&location.href===url
+  }
+}
 
 type Report = {study:Study,answers:Answers[]}
 const countLabel = (count:number,label:string)=>count+' '+label+(count===1?'':'s')
@@ -183,21 +204,22 @@ export function Comparison({studies}:{studies:Study[]}){
   const first=studies.find(s=>s.id===a)||studies.find(s=>!s.example)||studies[0]
   const second=studies.find(s=>s.id===b && s.id!==first?.id)
   const [ids,setIds]=useState(()=>first?[first,...(second?[second]:studies.filter(s=>s.id!==first.id && s.example===first.example).slice(0,1))].map(s=>s.id):[])
-  const [reports,setReports]=useState<Report[]>()
+  const [selection,setSelection]=useState<{ids:string[],reports:Report[]}>()
+  const reports=selection?.ids===ids?selection.reports:undefined
   const [selecting,setSelecting]=useState(ids.length<2)
   const [error,setError]=useState('')
   useEffect(()=>{
     let active=true
     setError('')
-    setReports(undefined)
-    if(ids.length>=2)Promise.all(ids.map(id=>api<Report>('report',{id}))).then(r=>{if(active)setReports(r)}).catch(e=>{if(active)setError(e.message)})
+    setSelection(undefined)
+    if(ids.length>=2)Promise.all(ids.map(id=>api<Report>('report',{id}))).then(r=>{if(active)setSelection({ids,reports:r})}).catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
   },[ids])
   return <>
     <div className="rs-back"><a href="#studio"><ChevronLeft size={16}/> Studies</a></div>
     <Intro title="Compare studies" actions={<>
       <Button tone="soft" aria-controls="rs-selection" aria-expanded={selecting} onClick={()=>setSelecting(!selecting)}>Choose studies <ChevronDown/></Button>
-      {reports&&<span className="rs-download"><Button onClick={()=>saveJSON('comparison.json',reports)}><Download/> Export reports</Button>
+      {reports&&<span className="rs-download"><Button title="Private reports including raw answers and findings" onClick={()=>saveJSON('private-comparison.json',reports)}><Download/> Export reports</Button>
         <small>Private · raw answers</small></span>}
     </>}/>
     <div className="stack">

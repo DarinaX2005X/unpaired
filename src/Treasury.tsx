@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, ChevronDown, CircleAlert, CircleSlash, Copy, Download, RefreshCw, Wallet } from 'lucide-react'
 import type { Env, Fund, Payment, PaymentState, Treasury as Ledger } from '../shared/types'
 import { api, Button, copy, Empty, Intro, Modal, money, Notice, saveJSON, when } from './ui'
+import {useViewTask} from './Results'
 import './treasury.css'
 
 const labels: Record<PaymentState, string> = {
@@ -128,17 +129,19 @@ function PaymentDetails({p, demo, example, busy, blocked, error, outcome, act, c
   </Modal>
 }
 
-function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
+function FundCard({fund:f, demo, scope}: {fund:Fund, demo:boolean, scope:string}) {
+  const beginExport=useViewTask(scope)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   async function download() {
+    const current=beginExport()
     setBusy(true)
     setErr('')
     try {
       const report = await api<{fund:Fund,payments:Payment[]}>('finance', {id:f.id})
       const mode = demo ? 'sandbox' : 'testnet'
-      saveJSON(`unpaired-${mode}-finance-${f.id}.json`, {mode, ...report})
-    } catch (e) { setErr(message(e)) }
+      if(current())saveJSON(`unpaired-private-${mode}-finance-${f.id}.json`, {mode, ...report})
+    } catch (e) { if(current())setErr(message(e)) }
     finally { setBusy(false) }
   }
   const rate = f.confirmed && f.memoTest ? (100 * f.acknowledged / f.confirmed).toLocaleString('en', {maximumFractionDigits:1}) + '%' : '—'
@@ -168,7 +171,7 @@ function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
       {f.memoTest && <p className="muted">{f.confirmed ? `${f.acknowledged} of ${f.confirmed} confirmed` : 'No confirmed payments'}</p>}
     </div>
     <div className="tr-export">
-      <Button tone="soft" busy={busy} onClick={download}><Download/>Finance JSON</Button>
+      <Button tone="soft" title="Private finance file with transaction IDs" busy={busy} onClick={download}><Download/>Finance JSON</Button>
       {err && <Notice kind="error">{err}</Notice>}
     </div>
   </article>
@@ -191,6 +194,7 @@ export default function Treasury({env,parts}: {env:Env, parts:string[]}) {
   const request = useRef(0)
   const fetching = useRef(false)
   const demo = env.mode === 'sandbox'
+  const exportScope=JSON.stringify([fundId,paid,selected])
 
   const refresh = useCallback(async (manual=false) => {
     if (operation.current || fetching.current) return
@@ -230,7 +234,7 @@ export default function Treasury({env,parts}: {env:Env, parts:string[]}) {
     if (!selected || operation.current || syncError) return
     const id = selected
     operation.current = id
-    request.current++
+    const version=++request.current
     fetching.current = false
     setRefreshing(false)
     setWorking(id)
@@ -248,7 +252,7 @@ export default function Treasury({env,parts}: {env:Env, parts:string[]}) {
     } finally {
       operation.current = ''
       setWorking('')
-      void refresh()
+      if(version===request.current)void refresh()
     }
   }
 
@@ -270,7 +274,7 @@ export default function Treasury({env,parts}: {env:Env, parts:string[]}) {
   return <div className="tr-page">
     <Intro title="Private treasury" actions={<div className="row tr-tools">
       <div className="tr-filter">
-        <select aria-label="Filter by study" title={filterName} value={fundId} onChange={e=>{setFundId(e.target.value); setPaid(false); setOutcome(''); setIssue('')}}>
+        <select aria-label="Filter by study" title={filterName} value={fundId} onChange={e=>{setFundId(e.target.value); setSelected(''); setPaid(false); setOutcome(''); setIssue('')}}>
           <option value="">All studies</option>
           {ledger?.funds.map(f=><option key={f.id} value={f.id}>{f.example ? 'Example · ' : ''}{f.title} · {f.id.slice(-6)}</option>)}
         </select>
@@ -326,16 +330,16 @@ export default function Treasury({env,parts}: {env:Env, parts:string[]}) {
         <div className="tr-heading">
           <div>
             <h2>Study funds</h2>
-            <p className="muted">{demo ? 'Simulated budgets. Finance files hold no real transactions.' : 'Testnet budgets. Finance files list testnet transaction IDs.'}</p>
+            <p className="muted">{demo ? 'Keep finance files private. All transfers here are simulated.' : 'Keep finance files private. They include testnet transaction IDs.'}</p>
           </div>
           {!!funds.length && <details>
             <summary>Reading the report</summary>
             <p>The bar uses the full study capacity. Submitted includes confirmed payments. Memo returns show how many confirmed payments received an optional acknowledgement. A missing reply tells us nothing about delivery.</p>
-            <p>Keep finance files private. They include transaction IDs and mask destination addresses.</p>
+            <p>Finance files include transaction IDs and mask destination addresses.</p>
           </details>}
         </div>
         {funds.length ? <div className="tr-funds">
-          {funds.map(f=><FundCard key={f.id} fund={f} demo={demo}/>)}
+          {funds.map(f=><FundCard scope={exportScope} key={f.id} fund={f} demo={demo}/>)}
         </div> : <Empty title="No study funds yet">Publish a study in Research Studio to set its reward budget.</Empty>}
       </section>
       {detail && <PaymentDetails p={detail} demo={demo} example={examples.has(detail.policy)} outcome={outcome}
