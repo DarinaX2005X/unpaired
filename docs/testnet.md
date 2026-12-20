@@ -78,3 +78,20 @@ This is a single-note chain with one outstanding spend at a time. The native cli
 ## What remains unverified
 
 Since the two recorded trials, the application has been tested only against stand-in signers and an offline copy of the native sender. Real transaction expiry, mempool behaviour, chain reorganizations and a long-running cohort on testnet are untested. The stalled-broadcast thresholds above come from two public transactions, not from a guarantee in the code. A deployed operator binary may differ from the source in this repository.
+
+## Choosing a receiving wallet
+
+A study needs no wallet login. Only Treasury requests a destination, after submission. Use one of the following configurations **before issuing invitations**. The hostname is part of every claim and receipt link. Changing it later can also strand saved browser data.
+
+| Setup | What to do |
+| --- | --- |
+| Local browser extension | Set `UNPAIRED_TREASURY_LOCALHOST=1` alongside the testnet settings above. Research stays on `127.0.0.1`. Treasury uses `http://localhost:4332` by default. Its server still binds to IPv4 loopback and rejects other Host and Origin values. Do not combine this flag with custom HTTPS origins. |
+| Private HTTPS | Use the normal two-origin configuration and allow the extension on the Treasury site only. |
+| Local native TAZ | Keep the numeric loopback defaults. Open **Use a local TAZ receiver** in Treasury and run the [one-use connector](../tools/taz/README.md#bring-a-receiver-address-to-local-treasury) on the participant's own computer. |
+| Other wallets | Paste an eligible shielded testnet receiving address in Treasury. Pasting an address does not connect the wallet or prove ownership. |
+
+For **Noir Wallet V2**, use [the provider guide](https://docs.zknoir.com/noir-sdk-integration/). Select Testnet Mode in Developer Settings, unlock a disposable Zcash account and click **Connect Noir Wallet**. Choose one account. The SDK can return multiple addresses. The client uses the primary shielded address, asks the extension to revoke access immediately and warns if revocation fails. Check the full address in the wallet before using it. No balance query, transaction signature or private key is requested. An installed extension with site access can still observe that site's pages. Use a trusted browser profile. Reusing a receiving address links claims within Treasury.
+
+A prefix check alone does not establish eligibility. The native signer validates the complete address, network, receiver and operator policy at claim time. The operator must explicitly permit external receivers as explained above. This version requires a testnet revision 0 Unified Address containing exactly one Orchard receiver. A mixed address, even from a supported extension, is not accepted. Test coins have no monetary value.
+
+**Sandbox** · The default `127.0.0.1:4322` Treasury can request a local receiver check. The separate extension check at `http://localhost:4322/wallet` serves static assets only, with no API access and no claim credential. Noir Wallet 2.3.0 injected on that top-level hostname in Chromium, but did not inject on numeric loopback. An unconfigured extension reached the account selection request. This does not establish a successful authorized extension payout. The historical transfer used the native receiver.

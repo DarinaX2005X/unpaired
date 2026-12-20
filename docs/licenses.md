@@ -14,6 +14,7 @@ See [package.json](../package.json) and [package-lock.json](../package-lock.json
 | [Cloudflare blindrsa-ts](https://github.com/cloudflare/blindrsa-ts) 0.4.4 | RSA blind signature operations | Apache-2.0 |
 | [SJCL](https://github.com/bitwiseshiftleft/sjcl) 1.0.9 | Cryptographic dependency pinned via npm override | BSD-2-Clause option |
 | [qrcode](https://github.com/soldair/node-qrcode) 1.5.4, dijkstrajs 1.0.3 | On-device invitation graphics | MIT |
+| [Noir Wallet SDK](https://github.com/NoirWallet/noir-wallet/tree/main/packages/sdk) 2.1.0 | Browser provider discovery, account consent and disconnect in Treasury | [MIT](noir-sdk-LICENSE.txt) |
 | [Lucide React](https://github.com/lucide-icons/lucide) 1.94.0 | Interface icons, including Feather-derived artwork | ISC and MIT |
 | [Fontsource](https://fontsource.org/) variable fonts | Bricolage Grotesque 5.3.2, DM Sans 5.3.1, Newsreader 5.3.1 and Manrope 5.3.2 | OFL-1.1 |
 | [Zod](https://github.com/colinhacks/zod) 4.6.7 | Server input schemas | MIT |

@@ -1,8 +1,23 @@
-# Unpaired
+<p align="center">
+  <img src="docs/screens/banner.png" width="100%" alt="Unpaired — a conversation pass and a separate reward ticket">
+</p>
 
-Run paid studies and ask follow-up questions without putting wallet addresses in the research record. Bring your own participants. The local sandbox simulates rewards. Zcash testnet coins have no monetary value.
+<h1 align="center">Find out where your users get stuck</h1>
 
-[Run locally](#4-installation) · [Try a study](#5-running-the-project) · [Verify the build](#6-testing) · [Inspect the architecture](docs/architecture.md)
+<p align="center">
+  Unpaired helps product teams run paid usability studies with their own audience.<br>
+  Ask a tester what they meant, show them what changed and try it with a fresh group.
+</p>
+
+<p align="center">
+  <a href="#4-installation"><strong>Run locally</strong></a> &nbsp; · &nbsp;
+  <a href="#5-running-the-project">Try a study</a> &nbsp; · &nbsp;
+  <a href="#6-testing">Verify the build</a> &nbsp; · &nbsp;
+  <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
+  <a href="tools/verify/chain.md">Testnet evidence</a>
+</p>
+
+From the repository root with Node 22.15+, run `npm ci` and `npm run demo`. Open [Studio](http://127.0.0.1:4321/#studio) and choose **Compare rounds**, or [join as a participant](http://127.0.0.1:4321/#try) without an account. The local demo uses the real study and claims APIs with a simulated wallet. No money moves.
 
 ## 1. Team
 
@@ -10,7 +25,7 @@ Run paid studies and ask follow-up questions without putting wallet addresses in
 
 **Before the event** · Development started December 17, 2026. The December 18 baseline at `f98c444cb2eacb0bd40e69c73c30ab0c6eda26a8` already included the editor, QR invitations, responses, private threads, findings, rounds, basic comparisons, blind tickets, Treasury and recovery, the native client, verification tools and both testnet trials.
 
-**During the event** · December 20 work adds the optional device inbox, original answers in conversations, decisions and declines, evidence-to-thread navigation, progressive editing, project grouping, cohort and finding review, queue prioritization, a counts-only download and expanded verification. Review with `git diff f98c444..HEAD`.
+**During the event** · December 20 work adds the optional device inbox, original answers in conversations, decisions and declines, evidence-to-thread navigation, progressive editing, project grouping, cohort and finding review, queue prioritization, a counts-only download, Noir Wallet integration, one-use local TAZ pairing and expanded verification. Review with `git diff f98c444..HEAD`.
 
 **AI and reuse** · Claude and Codex assisted substantially with research, design, code, tests and documentation. The project uses React, Vite, SQLite, Lucide, Fontsource, Cloudflare’s blindrsa-ts and the Zcash Rust crates. See the [dependency and licence inventory](docs/licenses.md) and [MIT licence](LICENSE).
 
@@ -20,6 +35,12 @@ A tester expects a privacy switch to hide their balance from someone on the bus.
 
 The organizer invites a fresh group to test the change. In the **synthetic** example, 8 of 12 missed the intended meaning in the first group. In the next group, 2 of 12 missed it. One expected the balance to disappear and one was unsure. These are different groups. The change needs a human judgment. The seeded comparison issues no reward tickets.
 
+<p align="center">
+  <img src="docs/screens/rounds.png" alt="Two groups tried the privacy switch. Eight of twelve and two of twelve missed its meaning. One person in the second group still expected a hidden balance." width="100%">
+</p>
+
+Choose **Round 1** and **Read thread** to see the comment about the bus. Compare the original answer with the clarification. The team decides whether the problem still needs work.
+
 ## 3. Zcash integration and architecture
 
 | Boundary | What happens |
@@ -28,6 +49,8 @@ The organizer invites a fresh group to test the change. In the **synthetic** exa
 | Participant | The browser blinds a random ticket with [RFC 9474](https://www.rfc-editor.org/rfc/rfc9474.html), obtains a study signature and finalizes it locally. The pass cannot redeem a reward. The ticket cannot read the conversation. |
 | Treasury | A separate origin, API and database validate the ticket and reserve a single claim. The operator sees destinations and amounts. An uncertain send goes to reconciliation. Only aggregate payment counts return to Research. |
 | Zcash | The native testnet client builds a shielded Orchard payment. An optional encrypted memo carries a phrase the receiver can acknowledge. A missing acknowledgement is inconclusive. |
+
+**Wallet connections** · In the default sandbox, [check a wallet](http://127.0.0.1:4322/#wallet) without claiming anything. [Noir Wallet V2](https://docs.zknoir.com/noir-sdk-integration/) requires a Zcash account in Testnet Mode. The [local TAZ receiver](tools/taz/README.md#bring-a-receiver-address-to-local-treasury) uses a one-time code. These checks never turn a sandbox ticket into a testnet payment. Only a testnet study can pay test coins. See [receiver options and limits](docs/testnet.md#choosing-a-receiving-wallet).
 
 **Historical evidence** · On December 17, a [standalone trial](docs/testnet-evidence.json) reached block 4,756,491 and an [application trial](docs/application-evidence.json) at `1b315ba` reached block 4,756,520. A [public-node check](tools/verify/chain.md) at 20:45 UTC verified transaction IDs and block inclusion against one server. Only the controlled receiver observed the 0.01 TAZ amounts and matching memos. The app also recorded an acknowledgement. This revision has no new live payment evidence.
 
@@ -49,6 +72,12 @@ This builds and starts the sandbox. Allow time for first-run signing keys. Use t
 3. In **Results**, open the written answer and ask a question. In the [private inbox](http://127.0.0.1:4321/#inbox) choose **Read the team’s reply**. Reply or decline. The team can send a decision and another question.
 4. Choose **Collect my reward** independently. Confirm the simulated destination. Save the receipt. In [Treasury](http://127.0.0.1:4322/#treasury) filter by study, review, approve the simulation and check confirmation. A second redemption cannot create another payment.
 5. Record a finding and a change, then run the study again with new invitations. Compare counts and denominators. **Export report** is private. **Summary** downloads only aggregate counts by question and option position, round and environment flags. Review small counts before sharing. No publication or public quotation is enabled.
+
+<p align="center">
+  <img width="35%" src="docs/screens/task.png" alt="Participant reviewing a simulated payment before answering three questions">
+  &nbsp;&nbsp;
+  <img width="35%" src="docs/screens/receipts.png" alt="Treasury offers separate actions for an unused reward ticket and a saved payment receipt">
+</p>
 
 ## 6. Testing
 
@@ -72,4 +101,4 @@ The [verification guide](tools/verify/README.md) covers temporary stores, cross-
 
 [Local product](http://127.0.0.1:4321/) · [Try as a participant](http://127.0.0.1:4321/#try) · [Recorded testnet evidence](tools/verify/chain.md)
 
-The demo runs locally. No public deployment or video has been published for this revision.
+The application runs locally. The demonstration video has not been published.
