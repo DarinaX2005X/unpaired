@@ -1,3 +1,4 @@
+import {MemoEvidence} from './MemoEvidence'
 import {useEffect, useState} from 'react'
 import {ArrowRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, MessageCircle, PenLine, RotateCw} from 'lucide-react'
 import type {Count, Question, RoundCompare, Summary, Study, Thread, Quote} from '../shared/types'
@@ -301,6 +302,7 @@ export function RoundsPage({id}:{id:string}){
     {plain.length>0&&<section className="rr-plain"><h2>Other findings from round {p.ordinal}</h2>
       {plain.map(item=><div key={item.id} className="rr-other"><h3>{item.statement}</h3>{item.quotes.map(q=><Citation key={q.threadId+q.text} id={p.id} quote={q}/>)}<Verdict item={item} data={data} reload={load}/></div>)}</section>}
     {!data.findings.length&&<p className="rr-empty">Round {p.ordinal} has no findings. <a href={'#study/'+p.id+'/results'}>Record one on round {p.ordinal}</a> to see it measured in both rounds.</p>}
+    <MemoEvidence groups={sides.map(side=>side.study)}/>
     <details className="rr-questions"><summary>Compare all questions</summary>
       <div className="rr-key" aria-hidden="true"><span className="rr-before">Round {p.ordinal}</span><span className="rr-after">Round {c.ordinal}</span></div>
       {data.questions.map(q=><QuestionPair key={q.id+q.type} q={q} data={data} sides={sides}/>)}

@@ -150,6 +150,8 @@ def compare_rounds(studio, fresh, research, policy):
     studio.get_by_role("link", name="Run again after a change").click()
     expect(studio.locator("#ub-change")).to_have_value(CHANGE)
     studio.locator("#ub-step-2").click()
+    button(studio, "Include it for comparison").click()
+    expect(studio.get_by_role("switch", name="Offer an optional wallet memo test")).to_be_checked()
     button(studio, "Publish study").click()
     button(studio, "Create invitation").click()
     invite = studio.get_by_role("link", name="Open study", exact=True).get_attribute("href")
@@ -174,6 +176,14 @@ def compare_rounds(studio, fresh, research, policy):
     expect(studio.locator(".rr-note")).to_contain_text(CHANGE)
     expect(studio.locator(".rr-moment .rr-big")).to_have_text(["1 of 1", "0 of 1"])
     evidence(studio, "comparison")
+    memo = studio.get_by_role("region", name="Wallet memo results")
+    expect(memo.locator("article").first).to_contain_text("1 of 1")
+    expect(memo.locator("article").last).to_contain_text("No confirmed payments yet.")
+    expect(memo).not_to_contain_text(ANSWER)
+    memo.get_by_text("What does this tell us?").click()
+    expect(memo).to_contain_text("both rounds need")
+    if (directory := os.getenv("QA_SCREENSHOTS")):
+        memo.screenshot(path=Path(directory) / "wallet-comparison.png", animations="disabled")
     print("PASS fresh second group, separate report and counts with no automatic verdict")
 
 
@@ -335,6 +345,8 @@ def journey(browser, research, treasury):
     expect(report_values(studio, "Payments confirmed")).to_have_text(["1"])
     expect(report_values(studio, "Memo phrases returned")).to_have_text(["1 / 1 (100%)"])
     evidence(studio, "results")
+    button(studio, "Wallet memo check").click()
+    expect(studio.get_by_role("region", name="Wallet memo results")).to_be_focused()
     report = download(studio, "Export report")
     assert report["study"]["id"] == policy
     assert report["study"]["stats"] == dict(claimed=1, submitted=1, confirmed=1, acknowledged=1)

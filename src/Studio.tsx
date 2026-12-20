@@ -1,3 +1,4 @@
+import {MemoEvidence,MemoShortcut} from './MemoEvidence'
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import QRCode from 'qrcode'
 import { ArrowRight, Search, FilePenLine, ChevronLeft, Copy, Download, ExternalLink, Plus, Printer, RefreshCw, RotateCw, ChartColumn, Trash2, QrCode } from 'lucide-react'
@@ -258,7 +259,9 @@ function DetailPage({id,tab,threadId,env}:{id:string,tab?:string,threadId?:strin
   const open=s.status==='open'
   const navigation=<nav aria-label="Study" className="rs-nav"><div className="ui-tabs">{Object.entries(tabs).map(([k,label])=>
       <a key={k} aria-current={active===k?'page':undefined} href={'#study/'+id+'/'+k}>{label}{k==='responses'&&replies>0&&<span className="rs-waiting" aria-label="Participant replied">{replies}</span>}{k==='invite' && batch && active!==k && <span> ({batch.links.length})</span>}</a>)}</div>
-      {active==='results'&&<Button tone="ghost" onClick={()=>go('compare/'+id)}><ChartColumn/> Compare studies</Button>}
+      {active==='results'&&<div className="row rs-tools-results">{s.memoTest&&<MemoShortcut/>}
+        <Button tone="ghost" onClick={()=>go('compare/'+id)}><ChartColumn/> Compare studies</Button>
+      </div>}
     </nav>
   function replaceStudy(study:Study) {seq.current++;setData(prev=>prev && {...prev,study})}
   return <>
@@ -291,6 +294,7 @@ function DetailPage({id,tab,threadId,env}:{id:string,tab?:string,threadId?:strin
       </a>}
       <Findings study={s} findings={findings} dialogs={dialogs} removed={fid=>{seq.current++;setData(prev=>prev && {...prev,findings:prev.findings.filter(f=>f.id!==fid)})}}/>
       <Results study={s} threads={threads} record={findings.length<20?(threadId,text)=>dialogs.record({threadId,text}):undefined}/>
+      <MemoEvidence groups={[s]}/>
     </>}
     {active==='invite' && (batch && batch.state!=='ready' ?
       <div className="panel stack rs-block">

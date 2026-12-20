@@ -12,7 +12,7 @@ type Draft = Brief & {
   capacity:string; reward:string; memoTest:boolean; closes:string; starts:'now'|'close'|'later'
   opens:string; expires:string
   // Present when this draft is the next round of an earlier study.
-  round?:{previousId:string; changeNote:string; ordinal:number}
+  round?:{previousId:string; changeNote:string; ordinal:number; previousMemo?:boolean}
 }
 type Props = {env:Env;parts:string[]}
 const kinds = {choice:'Single choice',rating:'Rating',text:'Written answer'} as const
@@ -65,7 +65,7 @@ function initial(env:Env,source?:Study,findings?:Finding[]):Draft {
   return {...brief,capacity:String(source?.capacity??10),reward:source?(source.reward/1e8).toFixed(8).replace(/\.?0+$/,''):'0.01',
     memoTest:false,closes:localTime(now+7*day),starts:env.mode==='sandbox'?'now':'close',
     opens:localTime(now+8*day),expires:localTime(now+14*day),
-    ...(source&&changes?{round:{previousId:source.id,ordinal:source.round.ordinal+1,changeNote:[...new Set(changes)].join(' ').slice(0,500)}}:{})}
+    ...(source&&changes?{round:{previousId:source.id,previousMemo:source.memoTest,ordinal:source.round.ordinal+1,changeNote:[...new Set(changes)].join(' ').slice(0,500)}}:{})}
 }
 function zats(amount:string) {
   if(!/^(?:\d+\.?\d{0,8}|\.\d{1,8})$/.test(amount)) return 0
@@ -316,6 +316,8 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
       <label className="ub-amount"><input id="ub-reward" type="text" inputMode="decimal" aria-label="TAZ per person" maxLength={12} value={d.reward} onChange={e=>edit({reward:e.target.value.replace(',','.')})}/>TAZ</label>
       <div className="ub-total" aria-live="polite">{budget?<><b>{money(budget)} total</b>for up to {slots(d.capacity)} {slots(d.capacity)===1?'person':'people'}</>:'Check the amount and group size to see the budget.'}</div>
     </div>
+    {env.mode==='testnet'&&budget>0&&<p className="ub-help">The wallet needs {money(budget+slots(d.capacity)*2000+1)} to cover all rewards, {money(slots(d.capacity)*2000)} in fees and at least one zat of change.</p>}
+    {d.round?.previousMemo&&!d.memoTest&&<p className="ub-help">The previous round offered a wallet memo test. <button type="button" className="link" onClick={()=>{edit({memoTest:true});setAdvanced(true)}}>Include it for comparison</button></p>}
     <p className="ub-help">Claims open {d.starts==='now'?'immediately':d.starts==='close'?'when submissions close':Number.isFinite(Date.parse(d.opens))?when(Date.parse(d.opens)):'on the selected date'}{Number.isFinite(Date.parse(d.expires))&&' and expire '+when(Date.parse(d.expires))}. {d.starts==='now'?'Immediate claims can make answers easier to match to payouts by time.':'Opening claims together helps reduce timing clues.'}</p>
     <details className="ub-advanced" open={advanced} onToggle={e=>setAdvanced(e.currentTarget.open)}>
       <summary>Claim settings</summary>
@@ -354,6 +356,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
           <div className="ub-name">
             <label htmlFor="ub-title"><PenLine size={17}/><span className="screen-reader">Edit title</span></label>
             <Edit id="ub-title" label="Study title" limit={90} value={d.title} set={title=>edit({title})}/>
+            <small>Participants and Treasury see this title.</small>
             <small role="status">{next?'Round '+next.ordinal+' · ':''}{status||(copied?'New dates and invitations · Memo test off':'Drafts stay on this device')}</small>
           </div>
           <button type="button" className="ub-mobile ui-btn ui-soft" aria-expanded={outline} onClick={()=>showOutline(!outline)}>{all?'All steps':name}<ChevronDown/></button>
