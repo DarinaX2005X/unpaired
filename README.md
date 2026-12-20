@@ -21,7 +21,7 @@
   <img src="docs/screens/studio.png" width="100%" alt="Research Studio with the full study list and two rounds of a privacy setting test">
 </p>
 
-After [local setup](#4-installation), open [Studio](http://127.0.0.1:4321/#studio). Select a study to review responses or choose **New study** to invite your own participants. The sandbox runs the study and claims APIs with sample data and a simulated wallet.
+After [local setup](#4-installation), open [Studio](http://127.0.0.1:4321/#studio). Choose **Compare rounds** under **Payment preview** to [follow one change](#review-a-wallet-change), or **New study** to invite your own participants. The sandbox runs the study and claims APIs with sample data and a simulated wallet.
 
 ## 1. Team
 
@@ -33,7 +33,7 @@ After [local setup](#4-installation), open [Studio](http://127.0.0.1:4321/#studi
 
 **Before the event** · Development started December 17, 2026. The December 18 baseline at `f98c444cb2eacb0bd40e69c73c30ab0c6eda26a8` already included the editor, QR invitations, responses, private threads, findings, rounds, basic comparisons, blind tickets, Treasury and recovery, the native client, verification tools and both testnet trials.
 
-**During the event** · December 20 work adds the optional device inbox, original answers in conversations, decisions and declines, evidence-to-thread navigation, progressive editing, project grouping, cohort and finding review, queue prioritization, a counts-only download, private-text checks, wallet memo comparisons, Noir Wallet integration and one-use local TAZ pairing. [See the changes since December 18](https://github.com/DarinaX2005X/unpaired/compare/f98c444...main).
+**During the event** · December 20 work adds the optional device inbox, original answers in conversations, decisions and declines, evidence-to-thread navigation, progressive editing, project grouping, cohort and finding review, queue prioritization, a counts-only download, private-text checks, two-round decision records, wallet memo comparisons, Noir Wallet integration and one-use local TAZ pairing. [See the changes since December 18](https://github.com/DarinaX2005X/unpaired/compare/f98c444...main).
 
 **AI and reuse** · Claude and Codex assisted substantially with research, design, code, tests and documentation. The project uses React, Vite, SQLite, Lucide, Fontsource, Cloudflare’s blindrsa-ts and the Zcash Rust crates. See the [dependency and licence inventory](docs/licenses.md) and [MIT licence](LICENSE).
 
@@ -79,6 +79,21 @@ This builds and starts the sandbox. Allow time for first-run signing keys. Use t
 
 ## 5. Running the project
 
+### Review a wallet change
+
+Start with a fresh sandbox. Older stores retain their original study records and independent payment examples. To try the linked example without touching earlier studies, set `UNPAIRED_DATA_DIR` to a new empty directory before starting the server.
+
+In **Payment preview → Compare rounds**, open **See both tasks**. The team added a single line explaining who could read the memo. Select **Round 1** and **Read thread**. The tester who wanted a lock icon now understands the audience but worries about lock screen notifications.
+
+| What the team can check | Original | Revised |
+| --- | ---: | ---: |
+| Chose a public audience or were unsure | 3 of 5 answers | 1 of 6 answers |
+| Returned the phrase from the wallet | 3 of 4 confirmed payments | 2 of 3 confirmed payments |
+
+These are initial synthetic counts. New submissions, claims and replies can change them. A larger share of the new group identified the intended audience. Neither the small samples nor the optional replies establish that people can find the note more easily. The two rows cannot be joined by person.
+
+Select **Record decision**. For example, choose **Need more data** and write “Keep the explanation. Test whether lock screen notifications reveal the memo.” Save, then reopen **Evidence when saved**. The private report retains the rationale and counts. New evidence is flagged separately. Saving a decision never sends a message or changes a reward.
+
 ### Collect a reward
 
 [Try the study](http://127.0.0.1:4321/#try). The sandbox requires no account or wallet setup.
@@ -95,7 +110,7 @@ This builds and starts the sandbox. Allow time for first-run signing keys. Use t
 
 ### Check the wallet experience
 
-In a memo study, the reward also lets the team test whether people can find a private message in their wallet. After confirmation, open the simulated wallet inbox on the receipt and return the phrase. In Studio, open **Payment preview · Revised**, then **Results → Wallet memo check**. Research receives aggregate counts. It cannot look up which answer belongs to a particular return.
+In a memo study, the reward also lets the team test whether people can find a private message in their wallet. After confirmation, open the simulated wallet inbox on the receipt and return the phrase. In Studio, open **Payment preview → Round 2 · Revised**, then **Results → Wallet memo check**. Research receives aggregate counts. It cannot look up which answer belongs to a particular return.
 
 Only confirmed payments enter the denominator. A missing reply is inconclusive. When testing another version, enable the same optional task in the next round. Compare groups after giving both time to respond.
 
@@ -112,9 +127,9 @@ Only confirmed payments enter the denominator. A missing reply is inconclusive. 
 | --- | --- |
 | [![Round comparison](docs/screens/rounds.png)](docs/screens/rounds.png) | [![Research thread](docs/screens/thread.png)](docs/screens/thread.png) |
 
-| Try the task | Read the team’s decision | Return with a receipt |
-| --- | --- | --- |
-| [![Payment preview](docs/screens/task.png)](docs/screens/task.png) | [![Private follow-up](docs/screens/decision.png)](docs/screens/decision.png) | [![Receipt recovery](docs/screens/receipts.png)](docs/screens/receipts.png) |
+| Try the task | Read the team’s reply | Review the change | Recover a receipt |
+| --- | --- | --- | --- |
+| [![Payment preview](docs/screens/task.png)](docs/screens/task.png) | [![Private follow-up](docs/screens/decision.png)](docs/screens/decision.png) | [![Private decision](docs/screens/review.png)](docs/screens/review.png) | [![Receipt recovery](docs/screens/receipts.png)](docs/screens/receipts.png) |
 
 ## 6. Testing
 
@@ -125,7 +140,7 @@ node tools/verify/check.mjs
 node tools/verify/check.mjs --all
 ```
 
-The [verification guide](tools/verify/README.md) covers temporary stores, cross-role checks, two rounds, corrupted export controls and offline evidence checks. The full run adds concurrent claims, crash recovery and offline native tests requiring Linux or WSL with Rust and cached locked crates. The [Chromium suites](qa/README.md) cover publication, isolated browser roles, interrupted collection, recovery files, shared-device exit and comparison. The [optional native receiver test](qa/README.md#optional-native-receiver-check) queues a claim with disposable testnet profiles and stops before approval. Add `--noir-vector` to exercise the [Noir Wallet 2.3.0 address format](tools/taz/README.md#noir-wallet-compatibility) through the SDK and native client with a stand-in provider. The default signer policy must refuse an external receiver. Enabling it in the disposable profile must allow one claim. This checks compatibility without authorizing a live extension account or sending funds.
+The [verification guide](tools/verify/README.md) covers temporary stores, cross-role checks, two rounds, corrupted export controls and offline evidence checks. The full run adds concurrent claims, crash recovery and offline native tests requiring Linux or WSL with Rust and cached locked crates. Run `python qa/decision.py` with the [Chromium prerequisites](qa/README.md) to reproduce the two groups and the stale-decision safeguard. The other browser tests cover publication, isolated browser roles, interrupted collection, recovery files, shared-device exit and comparison. The [optional native receiver test](qa/README.md#optional-native-receiver-check) queues a claim with disposable testnet profiles and stops before approval. Add `--noir-vector` to exercise the [Noir Wallet 2.3.0 address format](tools/taz/README.md#noir-wallet-compatibility) through the SDK and native client with a stand-in provider. The default signer policy must refuse an external receiver. Enabling it in the disposable profile must allow one claim. This checks compatibility without authorizing a live extension account or sending funds.
 
 ## 7. Project limitations
 

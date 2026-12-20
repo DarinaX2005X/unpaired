@@ -9,15 +9,18 @@ Run from the project root using Node 22.15+ and Python 3.10+ in a virtual enviro
     python qa/journey.py
     python qa/recovery.py
     python qa/publication.py
+    python qa/decision.py
     python qa/wallet.py
 
-The first three browser scripts each launch its own local sandbox on two unused loopback ports with temporary databases and isolated Chromium contexts. Only synthetic data and simulated payments are used. Sandbox operators have open access on their own origin. For the separate checks of both operator credentials against both roles, run `node --test test/roles.test.mjs`.
+The first four browser scripts each launch its own local sandbox on two unused loopback ports with temporary databases and isolated Chromium contexts. Only synthetic data and simulated payments are used. Sandbox operators have open access on their own origin. For the separate checks of both operator credentials against both roles, run `node --test test/roles.test.mjs`.
 
 The journey starts with a published study. A participant submits, opts into the private inbox, closes the tab, returns to a question from the original evidence, replies and declines another question after a decision. They collect a reward independently in Treasury. The test checks synthetic values in API traffic and private exports for unexpected disclosure, checks the exact counts-only download, and compares a finding with a fresh second group. It also checks that a detected address stays out of requests, that the warning can be resolved by editing the text, and that a cohort without confirmed payments is distinguished from one with a returned phrase. Both groups have one response. This checks the calculation and absence of an automatic verdict. It is too small to draw conclusions about the change.
 
 The recovery test drops two replies after the server registers an invitation batch. It checks shared-device clearing, separate file recovery, and rejection of a conversation pass as a reward. After losing a successful redemption response it closes the tab, resumes from Treasury’s saved items and verifies an identical retry and one ledger payment. It also checks reused links, incorrect memo phrases and comparison with an empty duplicate study.
 
 The publication test drops replies after the server creates a study. It reloads the editor and verifies that the same request opens the original study exactly once. A second case checks that edits made after the interruption remain available as a separate local draft.
+
+The decision test follows the memo wording change through the original tester’s private clarification and an independent second group. It submits a seventh response while the team is deciding. The API must reject a stale save. After a refresh the rationale draft remains, the displayed count changes from 1 of 6 to 2 of 7 and the optional memo count stays 2 of 3. It checks persistence after reload and exclusion of the decision from the counts download.
 
 The wallet test loads the built client with the real Noir SDK and intercepts every request. A stand-in provider checks denial, mainnet rejection, explicit testnet address selection and disconnection. No live key, authorized extension account or transfer is involved.
 

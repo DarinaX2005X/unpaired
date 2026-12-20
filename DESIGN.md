@@ -26,3 +26,7 @@ One question on the landing page introduces a concrete user problem. Keep the in
 The [memo comparison](src/MemoEvidence.tsx) uses aggregate counters. Its gold margin marks the payment boundary. Keep it outside the individual conversation. Compare phrases returned with payments confirmed, and separate unconfirmed claims from missing replies. Offer the task again when a team repeats a study that used it, but keep the decision explicit.
 
 The [private-text warning](src/PrivacyCheck.tsx) stays beside the text being edited. It names the kind of information detected without repeating it. The writer can edit it or remove just the detected parts before sending.
+
+## Recording a decision
+
+The [review surface](src/Decision.tsx) places the response and wallet denominators in separate rows. The operator must choose an interpretation, including the option to request more data, and enter a reason. Keep the evidence as it stood when saved distinct from live counts. If a new response arrives while someone is considering a decision, preserve the explanation draft when refreshing the same finding revision.

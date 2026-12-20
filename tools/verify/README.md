@@ -158,7 +158,7 @@ The script creates a temporary data folder, starts `server/start.mjs` in sandbox
 7. Both participants redeem tickets in reverse order of submission, each with a fresh sandbox destination and receipt key. Repeated claims fail while exact retries return the original payment. The Treasury approves and confirms exactly two payments, and the wallet balance drops by two rewards. A conversation pass cannot access a receipt or stand in for a reward ticket. A receipt key cannot read the conversation.
 8. A second round tests the revised wording. The server refuses to check a counted finding with no later answers. A fresh participant submits and keeps a valid ticket unclaimed. The researcher records a judgment and checks the comparison. One of two selected the incorrect option in round one and zero of one did in round two. These are different groups, with no evidence of individual learning.
 9. The script checks both rounds’ `report` and `finance` exports against exact expected objects, including nested metrics, the later check, study terms, aggregates, masked addresses and payments. It scans for misplaced values in both exports, operator views, comparison data and receipts. Sensitive values include answers, invitation codes, thread identifiers, messages, finding text, round notes, blind requests and replies, ticket serials, receipt keys, destinations, transaction IDs and hashes.
-10. It plants 14 deliberate mistakes in deep copies, including extra fields on the metric, measure, check and round, a source thread ID in a quote, a destination in a finding and an optional question in a payment. Each must trip the intended detector. The original exports must still pass.
+10. It plants 16 deliberate mistakes in deep copies, including extra fields on the metric, measure, check, saved decision evidence and round, a source thread ID in a quote, a destination in a finding and an optional question in a payment. Each must trip the intended detector. The original exports must still pass.
 11. It checks the temporary SQLite files for the same misplaced values.
 
 The script then stops only the server it started and deletes only its own temporary folder, also when a step fails.
@@ -172,7 +172,7 @@ Unpaired verification experiment (sandbox, synthetic data)
 PASS  start sandbox server on fresh loopback ports  (ports avoid 4321 and 4322)  25078 ms
 PASS  two separate origins with separate roles  115 ms
 ...
-PASS  auditor rejects tainted in-memory copies  (14 of 14 caught)  5 ms
+PASS  auditor rejects tainted in-memory copies  (16 of 16 caught)  5 ms
 PASS  stored files keep the roles apart  100 ms
 PASSED  22 passed, 0 failed in 34.0 s
 ```
