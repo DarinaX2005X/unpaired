@@ -10,6 +10,7 @@ import Participant from './Participant'
 import Builder from './Builder'
 import Home from './Home'
 import {Field} from './Field'
+import {NoirWallet} from './NoirWallet'
 
 function Login({env,done}:{env:Env,done:(env:Env)=>void}){
   const [busy,setBusy]=useState(false)
@@ -76,7 +77,7 @@ function Shell(){
   const sandbox=env.mode==='sandbox'
   const parts=(hash.slice(1)||(research?'home':'treasury')).split('/')
   const page=parts[0]
-  const participant=['join','pass','claim','receipt','inbox'].includes(page)
+  const participant=['join','pass','claim','receipt','inbox'].includes(page)||(!research&&page==='wallet')
   const home=research&&page==='home'
   const studio=research&&['studio','study','new','compare','rounds','admin'].includes(page)
   const treasury=!research&&['treasury','admin'].includes(page)
@@ -97,8 +98,7 @@ function Shell(){
   return <>
     {!home&&<Field key={money?'sun':'sky'} tone={money?'sun':'sky'}/>}
     <header className="ui-head"><div className="ui-bar">
-      {participant?<Logo/>:research?<a href="#home" className="ui-brand"><Logo/></a>:
-        <a href={env.researchUrl+'/#home'} target="_blank" rel="noopener noreferrer" className="ui-brand"><Logo/></a>}
+      <a href={research?'#home':env.researchUrl+'/#home'} rel="noreferrer" className="ui-brand" aria-label="Unpaired home"><Logo/></a>
       {!participant&&<nav aria-label="Workspaces" className="ui-nav">
         {research?<a href="#studio" aria-current={studio?'page':undefined}><Library aria-hidden/>Studio</a>:
           <a href={env.researchUrl+'/#studio'} target="_blank" rel="noopener noreferrer">Studio <ArrowUpRight/></a>}
@@ -112,9 +112,26 @@ function Shell(){
     <main className={home||participant?'ui-wide':'ui-page'}>
       {participant?<Participant {...props}/>:home?<Home {...props}/>:demo?<Sample/>:login?
         <Login env={env} done={current=>{setEnv(current);if(page==='admin') location.replace('#'+operator)}}/>:
-        treasury?<Treasury {...props}/>:studio?page==='new'?<Builder key={hash} {...props}/>:<Studio {...props}/>:
+        treasury?<Treasury key={hash} {...props}/>:studio?page==='new'?<Builder key={hash} {...props}/>:<Studio {...props}/>:
         <Notice kind="error">This link is unavailable. Open the original link on the service that issued it.</Notice>}
     </main>
   </>
 }
-createRoot(document.getElementById('root')!).render(<Shell/>)
+function ExtensionCheck(){
+  return <>
+    <Field tone="sun"/>
+    <header className="ui-bar">
+      <a className="ui-brand" href="http://127.0.0.1:4321/#home" rel="noreferrer" aria-label="Unpaired home"><Logo/></a>
+    </header>
+    <main className="up-main"><div className="wc-check stack">
+      <a className="link" href="http://127.0.0.1:4322/#wallet" rel="noreferrer">Back to wallet options</a>
+      <h1>Check Noir Wallet</h1>
+      <p>Try the browser extension with a testnet account. This check cannot issue a payment or access your study. Your address stays on this page.</p>
+      <NoirWallet/>
+    </div></main>
+  </>
+}
+
+createRoot(document.getElementById('root')!).render(
+  location.origin==='http://localhost:4322' && location.pathname==='/wallet'?<ExtensionCheck/>:<Shell/>
+)

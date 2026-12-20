@@ -21,6 +21,29 @@ cd "$wallet_dir"
 
 The temporary directory works for a short Linux trial. For an application restart test, substitute a new private, persistent directory outside any repository. On Windows use a local folder accessible to both Windows and WSL Ubuntu. Restrict its NTFS ACL to the current operator **before** initialization. Linux permissions alone may have no effect on mounted Windows drives. Keep both profiles and their records intact throughout the trial. Each spending key is randomly generated locally and stored **unencrypted**. Never import real funds or reuse these profiles. Treat the shared host, its administrator and the operator as trusted.
 
+## Bring a receiver address to local Treasury
+
+This optional step works on the participant’s own computer with an existing TAZ receiver. Use a trusted copy of `./taz` in a private wallet directory. Pairing needs neither a sender profile nor a network connection. It reads the local address once with `./taz receiver address`. It cannot create a wallet, sign a payment or check a balance. Keep wallet files out of the repository.
+
+In a private terminal without logging, use Node 22.15 or later. On Linux or inside Ubuntu on WSL, run from the directory containing `taz` and `receiver/`.
+
+```sh
+cd /path/to/private-wallet
+node /path/to/unpaired/tools/taz/connect.mjs
+```
+
+Alternatively, run Windows Node from the web repository root. The helper runs the same single read through `wsl.exe` in the Ubuntu distribution. Supply the absolute Linux directory of the wallet. Without `--wsl-dir` it uses the current directory, which must then be the trusted wallet directory.
+
+```powershell
+node tools/taz/connect.mjs --wsl-dir /home/me/private-wallet
+```
+
+1. In the same computer’s browser, open the reward in local testnet Treasury at `http://127.0.0.1:4332`. For a sandbox address check only, append `--origin http://127.0.0.1:4322` to the command and use that origin. Sandbox claims still use simulated destinations.
+2. Enter the eight digits from the terminal in Treasury. Always compare the **entire** returned address with the terminal before using it. Stop if anything differs. The same receiver profile returns the same address each time, so reusing it can link claims in Treasury.
+3. The helper stops after one successful response, five code attempts or three minutes. Press Ctrl+C to stop sooner. After an interruption, run the command again to get a new code. If the browser cannot reach loopback in WSL, use Windows Node as above or copy the address manually.
+
+The listener binds only to `127.0.0.1:4387`. It accepts a JSON POST to `/receive` from the single selected Treasury origin and returns only the public testnet address. It refuses cookies and authorization headers. Never forward the port or use this on a shared host. Browser origin checks do not authenticate local programs. A compromised computer or Treasury page could see or substitute an address. Keep the code private and clear terminal scrollback when done. A successful handoff says nothing about funding, operator policy or payment confirmation.
+
 ## Fund one note
 
 Use the [testnet faucet](https://faucet.testnet.valargroup.dev/) once with the address printed by `./taz sender address`. Follow its limits and wait for a mined transaction. The [testnet service guide](https://zakura.com/bonsai-testnet/) describes the queue and network. A claim ID differs from the 64-character transaction ID. Enter the mined ID at the prompt.

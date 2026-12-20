@@ -119,7 +119,8 @@ export function validateOrigins(mode, researchUrl, treasuryUrl, requireHttps = f
   const urls = [researchUrl, treasuryUrl].map(value => {
     const url = typeof value === 'string' && URL.parse(value)
     if (!url || url.origin !== value) return null
-    if (!requireHttps && url.protocol === 'http:' && url.hostname === '127.0.0.1') return url
+    if (!requireHttps && url.protocol === 'http:' && (url.hostname === '127.0.0.1' ||
+        (mode === 'testnet' && value === treasuryUrl && url.hostname === 'localhost' && url.port))) return url
     const labels = url.hostname.split('.')
     const dns = url.hostname.length <= 253 && labels.length >= 2 &&
       labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
@@ -137,6 +138,13 @@ export function createServer({ role, mode, researchUrl, treasuryUrl, handlers, a
     throw new Error('Invalid role, mode or origin separation.')
   }
   const current = validateOrigins(mode, researchUrl, treasuryUrl)[role]
+  // The one-shot, receive-only connector runs on the participant's machine.
+  // No remote client or Research page can initiate this browser request.
+  const receiverOrigin = mode === 'testnet' ? 'http://127.0.0.1:4332' : 'http://127.0.0.1:4322'
+  const policy = role === 'treasury' && current.origin === receiverOrigin
+    ? {...headers, 'Content-Security-Policy': headers['Content-Security-Policy']
+        .replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:4387/receive")}
+    : headers
   const publicRoutes = { env: [], evidence: [], ...routes[role].public }
   const adminRoutes = { ...routes[role].admin }
   if (mode === 'sandbox') {
@@ -146,7 +154,16 @@ export function createServer({ role, mode, researchUrl, treasuryUrl, handlers, a
 
   return httpServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     try {
-      for (const [key, value] of Object.entries(headers)) res.setHeader(key, value)
+      for (const [key, value] of Object.entries(policy)) res.setHeader(key, value)
+      // Noir injects into localhost, not a numeric IP. The sandbox alias can
+      // only display a wallet check. It has no API, study data or operator role.
+      if (mode === 'sandbox' && role === 'treasury' && current.origin === receiverOrigin &&
+          researchUrl === 'http://127.0.0.1:4321' && req.socket.remoteAddress === '127.0.0.1' &&
+          req.headersDistinct.host?.length === 1 && req.headers.host === 'localhost:4322' &&
+          ['GET','HEAD'].includes(req.method) && (req.url === '/wallet' || req.url.startsWith('/assets/'))) {
+        res.setHeader('Content-Security-Policy', headers['Content-Security-Policy'].replace("connect-src 'self'", "connect-src 'none'"))
+        return await serveStatic(res, staticDir, req.url === '/wallet' ? '/' : req.url)
+      }
       if (req.socket.remoteAddress !== '127.0.0.1' ||
           req.headersDistinct.host?.length !== 1 || req.headers.host !== current.host) {
         return fail(res, 403, 'BAD_HOST', 'Use the configured service address.')

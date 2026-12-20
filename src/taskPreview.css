@@ -1,0 +1,32 @@
+.ut-task{container-type:inline-size}
+.up-entry>.ut-task{margin:20px 0}
+.ut-task .ut-prompt,.ut-task.ut-text p{font-size:clamp(16px,3cqi,19px);color:var(--ink);line-height:1.42;letter-spacing:-.018em;white-space:pre-wrap}
+.ut-task .ut-prompt{margin-bottom:14px}
+.ut-text{padding:20px 24px;border-radius:6px 24px 24px 6px;background:var(--grain),linear-gradient(105deg,#fffcf4,#ffffffb5);box-shadow:inset 4px 0 #4062d8,var(--soft)}
+.up-help .ut-text{padding:0;background:none;box-shadow:none}
+.ut-payment{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:16px 12px;padding:clamp(16px,4cqi,24px);margin:0;
+  background:radial-gradient(ellipse at 98% 0%,#bccfff80,transparent 65%),linear-gradient(155deg,#fffffc,#eff4ff);
+  border-radius:26px;color:var(--ink);box-shadow:var(--lift);font-variant-numeric:tabular-nums
+}
+.ut-payment figcaption{grid-area:1/2;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:#354f81}
+.ut-send{grid-area:1/1;display:flex;gap:.5em;align-items:baseline;flex-wrap:wrap;font-size:18px;font-weight:600;line-height:1.1}
+.ut-send strong{font-size:clamp(25px,6cqi,36px);font-weight:690;letter-spacing:-.045em}
+.ut-memo,.ut-payment-end{grid-column:1/-1;display:flex;align-items:center;gap:12px}
+.ut-memo{padding:14px 16px;border-radius:16px;background:#ffffffc9;align-items:flex-start;box-shadow:inset 0 1px 3px #253f7c24,0 1px 1px white}
+.ut-memo svg{color:var(--sub);margin-top:3px}
+.ut-memo span,.ut-payment-end{color:var(--sub)}
+.ut-memo b{font-size:18px;font-weight:630;white-space:pre-wrap}
+.ut-memo p{margin-top:4px;font-size:15px;line-height:1.35}
+.ut-payment-end{justify-content:space-between;flex-wrap:wrap;font-size:15px}
+.ut-disabled{font-weight:630;background:#dfe7f6;color:#4c5d7e;padding:6px 20px;border-radius:22px;cursor:default}
+@container (max-width:390px){
+  .ut-payment{grid-template-columns:minmax(0,1fr);gap:12px;border-radius:22px}
+  .ut-payment figcaption{grid-area:1/1;font-size:13px}
+  .ut-send{grid-area:2/1}
+  .ut-memo{gap:9px;padding:12px}
+  .ut-memo b{font-size:16px}
+  .ut-memo p,.ut-payment-end{font-size:14px}
+  .ut-disabled{padding:6px 14px}
+}

@@ -30,7 +30,10 @@ export function configuration(env = process.env) {
   }
   const proxy = env.UNPAIRED_RESEARCH_ORIGIN !== undefined || env.UNPAIRED_TREASURY_ORIGIN !== undefined
   const researchUrl = proxy ? env.UNPAIRED_RESEARCH_ORIGIN : 'http://127.0.0.1:' + researchPort
-  const treasuryUrl = proxy ? env.UNPAIRED_TREASURY_ORIGIN : 'http://127.0.0.1:' + treasuryPort
+  const extension = env.UNPAIRED_TREASURY_LOCALHOST === '1'
+  if (extension && (!live || proxy)) throw Error('The localhost extension origin requires local testnet mode.')
+  const treasuryUrl = proxy ? env.UNPAIRED_TREASURY_ORIGIN :
+    (extension ? 'http://localhost:' : 'http://127.0.0.1:') + treasuryPort
   validateOrigins(mode, researchUrl, treasuryUrl, proxy)
   const dir = resolve(env.UNPAIRED_DATA_DIR || join(root, 'data'), mode)
   return {mode, dir, researchUrl, treasuryUrl, ports: {research: researchPort, treasury: treasuryPort}, tokens: {research, treasury}}

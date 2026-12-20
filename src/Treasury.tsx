@@ -174,11 +174,14 @@ function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
   </article>
 }
 
-export default function Treasury({env}: {env:Env, parts:string[]}) {
+export default function Treasury({env,parts}: {env:Env, parts:string[]}) {
   const [ledger, setLedger] = useState<Ledger>()
   const [fundId, setFundId] = useState('')
   const [paid, setPaid] = useState(false)
-  const [selected, setSelected] = useState('')
+  // Only a sandbox receipt can offer the shortcut to local approval.
+  // A payment ID selects a ledger row. It never authorizes a transfer.
+  const requested = env.mode==='sandbox' && parts[1]==='review' ? parts[2] || '' : ''
+  const [selected, setSelected] = useState(requested)
   const [working, setWorking] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [syncError, setSyncError] = useState('')
@@ -280,6 +283,7 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
     {stale && <Notice kind="error">{stale}</Notice>}
     {!ledger && !stale && <p role="status">Loading payments…</p>}
     {ledger && <>
+      {requested && selected && !detail && <Notice>That payment is no longer in this queue. Check the study filter or refresh.</Notice>}
       <Budget ledger={ledger} funds={funds}/>
       <section className="tr-queue">
         <div className="tr-heading">
@@ -335,7 +339,7 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
         </div> : <Empty title="No study funds yet">Publish a study in Research Studio to set its reward budget.</Empty>}
       </section>
       {detail && <PaymentDetails p={detail} demo={demo} example={examples.has(detail.policy)} outcome={outcome}
-        busy={working === selected} blocked={!!stale} error={issue || stale} act={act} close={()=>setSelected('')}/>}
+        busy={working === selected} blocked={!!stale} error={issue || stale} act={act} close={()=>{setSelected('');if(requested)location.replace('#treasury')}}/>}
     </>}
   </div>
 }

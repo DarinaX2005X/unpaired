@@ -147,3 +147,35 @@ test('publish accepts an optional request ID and still requires the setup', asyn
   assert.equal((await call('close', { id: 'x', requestId: 'id' })).status, 400)
   assert.equal((await call('close', {})).status, 400)
 })
+
+test('the separate Noir check page is static only, without sandbox authority', async t => {
+  const dir=await mkdtemp(join(tmpdir(),'unpaired-check-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  await writeFile(join(dir,'index.html'),'wallet check')
+  const treasury=await start(t,'treasury',{treasury:echo},{mode:'sandbox',staticDir:dir})
+  const research=await start(t,'research',{},{mode:'sandbox',staticDir:dir})
+  const alias={host:'localhost:4322',origin:'http://localhost:4322'}
+  const result=await treasury('/wallet',{},alias,'GET')
+  assert.equal(result.text,'wallet check')
+  assert.match(result.headers['content-security-policy'],/connect-src 'none'/)
+  assert.equal((await treasury('env',{},alias)).status,403)
+  assert.equal((await treasury('treasury',{},alias)).status,403)
+  assert.equal((await treasury('treasury',{},{origin:alias.origin})).status,403)
+  assert.equal((await research('/wallet',{},alias,'GET')).status,403)
+  assert.equal((await treasury('/',{},alias,'GET')).status,403)
+  assert.doesNotMatch((await research('env')).headers['content-security-policy'],/4387/)
+  assert.match((await treasury('env')).headers['content-security-policy'],/4387\/receive/)
+})
+
+test('testnet extension access uses one exact Treasury origin and retains operator auth', async t => {
+  const treasuryUrl='http://localhost:4332'
+  const pay=await start(t,'treasury',{treasury:echo},{treasuryUrl})
+  const here={host:'localhost:4332',origin:treasuryUrl}
+  assert.equal((await pay('env',{},here)).data.admin,false)
+  assert.equal((await pay('treasury',{},here)).status,403)
+  assert.equal((await pay('treasury',{},{...here,authorization})).status,403)
+  assert.equal((await pay('treasury',{},{...here,authorization:'Bearer treasury-secret'})).status,200)
+  for(const headers of [{host:'127.0.0.1:4332'},{origin:'http://127.0.0.1:4332'},{origin:researchUrl}]){
+    assert.equal((await pay('env',{},{...here,...headers})).status,403)
+  }
+})

@@ -24,7 +24,6 @@
 .up-benefit{display:inline-flex;align-items:center;gap:9px;min-height:42px;padding:0 17px;border-radius:40px;font-size:15px;font-weight:660;color:var(--gold-ink);background:var(--gold);box-shadow:var(--gold-shadow);white-space:nowrap}
 .up-entry h1,.up-questions h1{font-size:clamp(34px,4.2vw,58px);line-height:1.06;letter-spacing:-.04em;outline:none}
 .up-entry>.up-prose:first-of-type{font-size:clamp(19px,1.6vw,22px);color:var(--ink);margin-top:22px;line-height:1.42;letter-spacing:-.022em}
-.up-entry .up-task{margin:28px 0;padding:22px 26px;border-radius:26px;background:#ffffffb5;box-shadow:var(--soft);font-size:19px;color:var(--ink);line-height:1.45;letter-spacing:-.02em}
 .up-entry>p:not(.up-prose){font-size:15px;margin-top:10px;max-width:60ch}
 .up-entry>.ui-btn{margin:30px 0 18px;min-height:52px;padding:0 26px;font-size:16px}
 .up-questions>.up-help{margin-bottom:clamp(18px,4vh,40px)}
@@ -133,7 +132,6 @@
   .up-main{width:calc(100% - 36px);margin-top:8px}
   .up-main p{font-size:16px}
   .up-window{margin-bottom:26px}
-  .up-entry .up-task{padding:18px 20px;font-size:17px;margin:22px 0}
   .up-entry>.ui-btn,.up-navigation .ui-btn[type=submit]{flex:1}
   .up-entry>.ui-btn{width:100%}
   .up-options label{min-height:54px;font-size:17px;padding:10px 16px;gap:12px;border-radius:18px}
@@ -167,4 +165,18 @@
 @media(max-width:370px){.up-pair .up-go svg:first-child{display:none}}
 @media(forced-colors:active){
   .up-rating label:has(:checked),.up-options label:has(:checked){outline:3px solid Highlight;outline-offset:-4px}
+}
+@media(min-width:960px){
+  .up-survey:has(.up-entry .ut-payment){width:100%;margin-block:clamp(30px,8vh,100px)}
+  .up-entry:has(.ut-payment){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:clamp(40px,6vw,100px);align-items:start}
+  .up-entry:has(.ut-payment)>*{grid-column:1}
+  .up-entry:has(.ut-payment)>.ut-task{display:contents}
+  .up-entry:has(.ut-payment) .ut-prompt{margin:18px 0;font-size:20px}
+  .up-entry:has(.ut-payment) .ut-payment{grid-area:1/2/8/3;align-self:center;padding:32px;gap:26px 16px}
+  .up-entry:has(.ut-payment)>.ui-btn{justify-self:start}
+}
+@media(max-width:440px){
+  .up-entry:has(.ut-payment) .up-window{margin-bottom:18px}
+  .up-entry:has(.ut-payment)>.up-prose{margin-top:12px;font-size:17px}
+  .up-entry:has(.ut-payment)>.ui-btn{margin-top:20px}
 }
