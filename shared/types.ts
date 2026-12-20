@@ -11,7 +11,7 @@ export type Policy = {
 export type Question = {id:string; type:'text'|'rating'|'choice'; prompt:string; options?:string[]; required:boolean}
 export type Setup = {
  title:string; intro:string; task:string; questions:Question[]; capacity:number; reward:number
- memoTest:boolean; closes:number; claimOpens:number; claimExpires:number
+ memoTest:boolean; delayTotals?:boolean; closes:number; claimOpens:number; claimExpires:number
  round?:{previousId:string; changeNote:string}
 }
 export type Round = {projectId:string; ordinal:number; previousId:string|null; changeNote:string|null; nextId:string|null}
@@ -19,7 +19,7 @@ export type Answers = Record<string,string>
 export type Stats = {claimed:number;submitted:number;confirmed:number;acknowledged:number}
 export type Study = Omit<Setup,'round'> & {
  id:string; status:'open'|'closed'; example:boolean; created:number
- responses:number; invited:number; stats:Stats; round:Round
+ responses:number; invited:number; stats:Stats|null; round:Round
  replies?:number // Studies list only. Threads ending with a participant reply, excluding declines.
 }
 export type Count = {count:number; total:number}

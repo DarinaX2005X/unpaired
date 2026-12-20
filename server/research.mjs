@@ -81,9 +81,10 @@ const roundSchema = z.strictObject({previousId:safe, changeNote:text(500)})
 const setupSchema = z.strictObject({
   title:text(90), intro:text(700), task:text(1000), capacity:z.int().min(1).max(200),
   reward:z.int().min(10000).max(100000000), memoTest:z.boolean(),
-  closes:date, claimOpens:date, claimExpires:date,
+  closes:date, claimOpens:date, claimExpires:date, delayTotals:z.boolean().optional(),
   questions:z.array(question).min(1).max(15), round:roundSchema.optional()
 }).refine(s => new Set(s.questions.map(q => q.id)).size === s.questions.length)
+  .refine(s => !s.delayTotals || s.claimOpens >= s.closes)
 
 // Findings are the researcher's own conclusions. They live in Research only and never reach Treasury.
 export const findingLimit = 20
@@ -230,8 +231,12 @@ export function createResearch(db, bridge, mode) {
     const setup = JSON.parse(row.setup)
     const counts = db.prepare(`SELECT count(*) invited, count(t.id) responses
       FROM invitations i LEFT JOIN threads t ON t.invitation=i.tokenHash WHERE i.study=?`).get(id)
+    const now = Date.now()
+    // Gate the common projection, including study lists, comparisons and exports.
+    // null means withheld. Zero would incorrectly imply no claims were made.
+    const stats = setup.delayTotals && now < setup.claimExpires ? null : bridge.stats(id)
     return {...setup,id,created:row.created,example:Boolean(row.example),...counts,
-      status:row.closed || setup.closes <= Date.now() ? 'closed' : 'open', stats:bridge.stats(id), round:roundOf(id)}
+      status:row.closed || setup.closes <= now ? 'closed' : 'open', stats, round:roundOf(id)}
   }
 
   // A study without a round row, including every study from before rounds existed, is the first round of its own project.

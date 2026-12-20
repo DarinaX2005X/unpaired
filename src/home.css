@@ -81,6 +81,8 @@ body:has(.ld-home) .ui-head{display:none}
 .ld-copy p{font-size:clamp(18px,1.5cqw,23px);line-height:1.45;letter-spacing:-.022em;max-width:min(41cqw,27em);text-wrap:balance}
 .ld-actions{display:flex;gap:12px;justify-content:center}
 .ld-return{min-height:40px;margin-top:-10px;font-size:16px;color:#21499d}
+.ld-demo-links{display:flex;align-items:center;gap:10px 18px;justify-content:center;flex-wrap:wrap}
+.ld-demo-links .ld-plain{font-size:inherit;white-space:nowrap}
 .ld-jump{justify-self:center;margin-bottom:clamp(18px,4.5svh,60px);font-size:16px}
 .ld-jump svg{transition:transform .25s ease}
 @media(hover:hover){.ld-jump:hover svg{transform:translateY(3px)}}

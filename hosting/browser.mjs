@@ -2,14 +2,18 @@
 // application never loads this adapter and keeps its HTTP origins separate.
 let runner,seq=0
 const key='unpaired.local-demo.v1'
-const db = new Promise((resolve,reject)=>{
-  const req=indexedDB.open(key,1)
-  req.onupgradeneeded=()=>req.result.createObjectStore('trial')
-  req.onsuccess=()=>resolve(req.result)
-  req.onerror=()=>reject(req.error)
-})
+let db
+function openWorkspace(){
+  db ??= new Promise((resolve,reject)=>{
+    const req=indexedDB.open(key,1)
+    req.onupgradeneeded=()=>req.result.createObjectStore('trial')
+    req.onsuccess=()=>resolve(req.result)
+    req.onerror=()=>reject(req.error)
+  })
+  return db
+}
 async function state(value) {
-  const storage=await db
+  const storage=await openWorkspace()
   return new Promise((resolve,reject)=>{
     const tx=storage.transaction('trial',value?'readwrite':'readonly')
     const s=tx.objectStore('trial')

@@ -123,6 +123,12 @@ Enrollment is open while the server clock is before the deadline and closed from
 
 Several studies can run at once. Their counts, threads, answers and payments stay separate, and every count shown in results and reports equals the underlying rows.
 
+### Delayed payment totals
+
+For sensitive studies, choose **Claim settings → Delay payment totals** before publishing. All participants have the same opening time, at the scheduled end of enrollment or later. During the claim period, Research still receives answers and messages. Its study lists, results, comparisons and reports return `stats: null` instead of live payment counts. A missing count must never be read as zero. Treasury can verify and pay tickets normally. Reload Research after tickets expire to see totals. Payments already in progress can settle later.
+
+This is an optional disclosure rule for researchers. It reduces the clues someone could collect by refreshing Studio after each submission. It cannot hide timestamps from someone controlling both services, prevent a participant identifying themselves in free text or make a one-person cohort anonymous. Existing studies retain their original behaviour. [Test the deadline, replay and restart](../test/delayed-totals.test.mjs).
+
 ## Bounds and measured worst cases
 
 | Bound | What happens at the limit |

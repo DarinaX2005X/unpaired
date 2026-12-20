@@ -7,6 +7,10 @@ type Cohort = Pick<Study,'round'|'memoTest'|'stats'|'responses'|'claimOpens'|'cl
 
 function CohortResult({group,compare}:{group:Cohort,compare:boolean}){
   const {stats,memoTest,round,responses,claimOpens,claimExpires}=group
+  if (!stats) return <article>
+    {compare&&<h3>Round {round.ordinal}</h3>}
+    <p>{memoTest?'Memo totals stay hidden until the claim period ends.':'The memo task was off.'}</p>
+  </article>
   const {confirmed,acknowledged,claimed}=stats
   const unknown=confirmed-acknowledged
   const pending=claimed-confirmed
@@ -29,7 +33,7 @@ function CohortResult({group,compare}:{group:Cohort,compare:boolean}){
 export function MemoEvidence({groups}:{groups:Cohort[]}){
   if(!groups.some(s=>s.memoTest))return null
   const comparing=groups.length===2
-  const both=comparing&&groups.every(s=>s.memoTest&&s.stats.confirmed>0)
+  const both=comparing&&groups.every(s=>s.memoTest&&s.stats&&s.stats.confirmed>0)
   return <section id="memo-evidence" tabIndex={-1} className="memo-evidence" aria-label="Wallet memo results">
     <div className="memo-intro">
       <h2><MailCheck aria-hidden/> Wallet memo check</h2>

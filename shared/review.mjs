@@ -4,7 +4,7 @@ export function groupEvidence(study) {
   const {responses,memoTest,stats}=study
   return {
     responses,
-    memo: memoTest ? {confirmed:stats.confirmed,acknowledged:stats.acknowledged} : null
+    memo: memoTest && stats ? {confirmed:stats.confirmed,acknowledged:stats.acknowledged} : null
   }
 }
 

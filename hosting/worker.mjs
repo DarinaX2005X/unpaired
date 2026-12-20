@@ -7,28 +7,10 @@ import { seedSandbox } from '../server/seed.mjs'
 import { generateKeys } from '../shared/tickets.mjs'
 import { createHmac } from './crypto.mjs'
 import fixture from '../dist/fixture/studies.json'
+import { createRoleRun } from './role-run.mjs'
+import { adapter } from './sql-adapter.mjs'
 
 const sql = init({locateFile:()=>wasm})
-// sql.js returns arrays by default. Match the subset of node:sqlite used by the app.
-function adapter(raw) {
-  const prepare = statement => {
-    const query = (values,one) => {
-      const q = raw.prepare(statement), rows=[]
-      try {
-        q.bind(values)
-        while (q.step()) {
-          const row=q.getAsObject()
-          if(one) return row
-          rows.push(row)
-        }
-        return one ? undefined : rows
-      } finally {q.free()}
-    }
-    return { all:(...a)=>query(a,false),get:(...a)=>query(a,true),
-      run:(...a)=>{raw.run(statement,a);return {changes:raw.getRowsModified()}} }
-  }
-  return {exec:query=>raw.exec(query), prepare}
-}
 async function populate(dbs,wallet) {
   const sample=structuredClone(fixture.data)
   const delta=Date.now()-fixture.created
@@ -94,7 +76,31 @@ async function call({role,verb,body,snapshot}) {
     return {result,snapshot:raw.map(d=>d.export())}
   } finally {raw.forEach(d=>d.close())}
 }
+// A dedicated worker instance for #roles keeps unseeded databases in memory.
+// The normal browser workspace still uses its own snapshot protocol below.
+let roleRun
+let roleBusy=false
+async function walkthrough(data) {
+  if(roleBusy)throw Error('Wait for the current walkthrough action.')
+  roleBusy=true
+  try {
+    if(!roleRun) {
+      const SQL=await sql
+      const raw=[0,1,2].map(()=>new SQL.Database())
+      roleRun=createRoleRun(raw.map(adapter))
+    }
+    const result = data.action==='view'
+      ? await roleRun.view(data.body.role)
+      : await roleRun.act(data.action,data.body)
+    return {result}
+  } finally {roleBusy=false}
+}
 self.onmessage=async ({data})=>{
+  if(data.walkthrough) {
+    try {self.postMessage({id:data.id,...await walkthrough(data)})}
+    catch {self.postMessage({id:data.id,error:'The isolated walkthrough could not complete this step.',code:'ROLE_TRIAL'})}
+    return
+  }
   try {self.postMessage({id:data.id,...await call(data)})}
   catch(error) {
     const message=error.status ? error.message : 'The local trial could not complete this action.'

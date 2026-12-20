@@ -202,6 +202,7 @@ const reading = [
 
 export default function Home({env}:{env:Env,parts:string[]}){
   const sandbox = env.mode==='sandbox'
+  const review = import.meta.env.MODE==='review'
   const studio = env.admin||sandbox?'#studio':'#admin'
   const studioLabel = env.admin||sandbox?'Open Research Studio':'Sign in to Research Studio'
   const treasury = env.treasuryUrl+'/#treasury'
@@ -215,11 +216,16 @@ export default function Home({env}:{env:Env,parts:string[]}){
           <h1><span>Find out where</span> <span>your users get stuck</span></h1>
           <p>Unpaired helps product teams run paid usability studies. Invite people to try a task, ask follow-up questions in private and test the changes with new participants.</p>
           <div className="ld-actions">
-            <a className="ld-btn ld-lg ld-ink" href={studio}>{studioLabel}</a>
-            {sandbox?<a className="ld-btn ld-lg" href="#try">Try as a participant</a>
-              :<a className="ld-btn ld-lg" href="#inbox">Private inbox</a>}
+            {review?<><a className="ld-btn ld-lg ld-ink" href="#roles">Who sees what?</a>
+              <a className="ld-btn ld-lg" href={studio}>{studioLabel}</a></>:<>
+              <a className="ld-btn ld-lg ld-ink" href={studio}>{studioLabel}</a>
+              {sandbox?<a className="ld-btn ld-lg" href="#try">Try as a participant</a>
+                :<a className="ld-btn ld-lg" href="#inbox">Private inbox</a>}</>}
           </div>
-          {sandbox&&<a className="ld-plain ld-return" href="#inbox">Open my private inbox</a>}
+          {sandbox&&<div className="ld-return ld-demo-links">
+            {review&&<a className="ld-plain" href="#try">Try as a participant</a>}
+            <a className="ld-plain" href="#inbox">Open my private inbox</a>
+          </div>}
           {import.meta.env.MODE==='review'&&<small style={{fontSize:15,lineHeight:1.4,maxWidth:410,textAlign:'center'}}>Demo data stays in this browser. Use fictional answers and open invitations in another tab here.</small>}
         </div>
         <div className="ld-objects"><Ticket/><Ticket gold/></div>
@@ -326,6 +332,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
         </div>
         <nav aria-label="Sections"><h3>About Unpaired</h3><SectionLinks/></nav>
         <nav aria-label="Workspaces"><h3>Open a workspace</h3>
+          {review&&<a href="#roles">Who sees what?</a>}
           <a href={studio}>Research Studio</a>
           {sandbox&&<a href="#try">Try as a participant</a>}
           <a href="#inbox">Private inbox</a>

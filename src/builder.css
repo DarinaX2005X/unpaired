@@ -77,6 +77,7 @@
 .ub-date input{font-variant-numeric:tabular-nums}
 .ub-date .ui-toggle{width:100%}
 .ub-date .ui-toggle button{font-size:14px;flex:auto}
+.ub-date .ui-toggle button:disabled{opacity:.5;cursor:not-allowed}
 .ub-memo{display:flex;align-items:flex-start;gap:14px;cursor:pointer;font-size:17px;font-weight:620;color:var(--ink)}
 .ub-memo small{display:block;margin-top:3px;font-size:15px;font-weight:450;color:var(--sub)}
 .ub-final{margin-top:16px;font-weight:550}

@@ -9,7 +9,7 @@ import './builder.css'
 
 type Brief = Pick<Setup,'title'|'intro'|'task'|'questions'>
 type Draft = Brief & {
-  capacity:string; reward:string; memoTest:boolean; closes:string; starts:'now'|'close'|'later'
+  capacity:string; reward:string; memoTest:boolean; delayTotals?:boolean; closes:string; starts:'now'|'close'|'later'
   opens:string; expires:string
   // Present when this draft is the next round of an earlier study.
   round?:{previousId:string; changeNote:string; ordinal:number; previousMemo?:boolean}
@@ -63,7 +63,7 @@ function initial(env:Env,source?:Study,findings?:Finding[]):Draft {
   } : template(2)
   const changes=findings?.filter(f=>f.status==='addressed'&&f.changeNote).map(f=>f.changeNote!.trim())
   return {...brief,capacity:String(source?.capacity??10),reward:source?(source.reward/1e8).toFixed(8).replace(/\.?0+$/,''):'0.01',
-    memoTest:false,closes:localTime(now+7*day),starts:env.mode==='sandbox'?'now':'close',
+    memoTest:false,closes:localTime(now+7*day),delayTotals:source?.delayTotals,starts:source?.delayTotals?'close':env.mode==='sandbox'?'now':'close',
     opens:localTime(now+8*day),expires:localTime(now+14*day),
     ...(source&&changes?{round:{previousId:source.id,previousMemo:source.memoTest,ordinal:source.round.ordinal+1,changeNote:[...new Set(changes)].join(' ').slice(0,500)}}:{})}
 }
@@ -85,6 +85,7 @@ function setup(d:Draft):Setup {
     reward:zats(d.reward),capacity:slots(d.capacity),memoTest:d.memoTest,closes,
     claimOpens:d.starts==='now'?0:d.starts==='close'?closes:Date.parse(d.opens),
     claimExpires:Date.parse(d.expires),
+    ...(d.delayTotals && d.starts!=='now'?{delayTotals:true}:{}),
     ...(d.round?{round:{previousId:d.round.previousId,changeNote:d.round.changeNote.trim()}}:{})
   }
 }
@@ -149,7 +150,7 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
   const [error,setError]=useState('')
   const [at,setAt]=useState(0)
   const [all,setAll]=useState(false)
-  const [advanced,setAdvanced]=useState(start.memoTest||start.starts==='later')
+  const [advanced,setAdvanced]=useState(start.memoTest||!!start.delayTotals||start.starts==='later')
   const [outline,showOutline]=useState(false)
   const [trying,setTrying]=useState(false)
   const [undo,setUndo]=useState<{questions:Question[];at:number}>()
@@ -324,11 +325,19 @@ function Editor({env,storage,start,copied,restored}:{env:Env;storage:string;star
       <div className="ub-schedule">
         <div className="ub-date"><span id="ub-opens-label">Claims open</span>
           <div className="ui-toggle" role="group" aria-labelledby="ub-opens-label">{([['close','At close'],['later','Later'],['now','Immediately']] as const).map(([v,label])=>
-            <button type="button" key={v} aria-pressed={d.starts===v} onClick={()=>edit({starts:v})}>{label}</button>)}</div>
+            <button type="button" key={v} aria-pressed={d.starts===v} disabled={v==='now'&&d.delayTotals}
+              onClick={()=>edit({starts:v})}>{label}</button>)}</div>
         </div>
         {d.starts==='later'&&dates('opens','First claim')}
         {dates('expires','Tickets expire')}
         <p className="ub-help">Times use {zone}.</p>
+        <label className="ub-memo">
+          <input role="switch" type="checkbox" aria-label="Delay payment totals" checked={!!d.delayTotals}
+            onChange={e=>edit({delayTotals:e.target.checked,starts:e.target.checked&&d.starts==='now'?'close':d.starts})}/>
+          <span>Delay payment totals<small>{d.delayTotals
+            ?'Claims open together after enrollment. Treasury can pay while Studio and exports hide counts until tickets expire.'
+            :'Open claims together and hide live counts from researchers to reduce timing clues.'}</small></span>
+        </label>
         <label className="ub-memo"><input role="switch" type="checkbox" checked={d.memoTest} onChange={e=>edit({memoTest:e.target.checked})}/><span>Offer an optional wallet memo test<small>After payment, participants can report a phrase they find in the payment memo.</small></span></label>
       </div>
     </details>

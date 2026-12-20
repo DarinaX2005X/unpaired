@@ -10,6 +10,7 @@ import {useViewTask} from './Results'
 import Participant from './Participant'
 import Builder from './Builder'
 import Home from './Home'
+import Roles from './Roles'
 import {Field} from './Field'
 import {NoirWallet} from './NoirWallet'
 
@@ -87,6 +88,7 @@ function Shell(){
   const studio=research&&['studio','study','new','compare','rounds','admin'].includes(page)
   const treasury=!research&&['treasury','admin'].includes(page)
   const demo=research&&sandbox&&page==='try'
+  const roles=research&&import.meta.env.MODE==='review'&&page==='roles'
   const props={env,parts}
   const operator=research?'studio':'treasury'
   const login=(studio||treasury)&&!env.admin
@@ -119,7 +121,7 @@ function Shell(){
       <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>{import.meta.env.MODE==='review'?'Browser demo':'Sandbox'}</b><span>Simulated rewards</span></>:<><b>Zcash testnet</b><span>No real funds</span></>}</div>
     </div></header>
     <main className={home||participant?'ui-wide':'ui-page'}>
-      {participant?<Participant {...props}/>:home?<Home {...props}/>:demo?<Sample/>:login?
+      {participant?<Participant {...props}/>:home?<Home {...props}/>:roles?<Roles/>:demo?<Sample/>:login?
         <Login key={hash} env={env} done={current=>{setEnv(current);if(page==='admin') location.replace('#'+operator)}}/>:
         treasury?<Treasury key={hash} {...props}/>:studio?page==='new'?<Builder key={hash} {...props}/>:<Studio {...props}/>:
         <Notice kind="error">This link is unavailable. Open the original link on the service that issued it.</Notice>}

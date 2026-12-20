@@ -85,14 +85,21 @@ function Finding({reports,questions,percent}:{reports:Report[],questions:Map<str
 
 function Totals({reports}:{reports:Report[]}){
   const memo=reports.some(r=>r.study.memoTest)
+  const values=reports.map(({study:s})=>[
+    s.invited,s.responses,s.stats?.claimed,s.stats?.submitted,s.stats?.confirmed,
+    !s.memoTest?'Off':s.stats ? s.stats.acknowledged+' / '+s.stats.confirmed : undefined
+  ])
   return <tbody className="rs-totals">
     <tr><th scope="rowgroup" colSpan={reports.length+1}><h2>Participation &amp; rewards</h2></th></tr>
     {['Invitations created','Responses received','Rewards claimed','Payments sent','Payments confirmed',...(memo?['Memo phrases returned']:[])].map((row,index)=>
-      <tr key={row}><th scope="row">{row}</th>{reports.map(({study:s})=><td key={s.id}>
-        {[s.invited,s.responses,s.stats.claimed,s.stats.submitted,s.stats.confirmed,s.memoTest?s.stats.acknowledged+' / '+s.stats.confirmed:'Off'][index]}
+      <tr key={row}><th scope="row">{row}</th>{reports.map(({study:s},column)=><td key={s.id}>
+        {values[column][index]??'Hidden'}
         {index===1 && s.invited>0 && <small> ({rate(s.responses,s.invited)})</small>}
-        {index===5 && s.memoTest && s.stats.confirmed>0 && <small> ({rate(s.stats.acknowledged,s.stats.confirmed)})</small>}
+        {index===5 && s.memoTest && s.stats && s.stats.confirmed>0 && <small> ({rate(s.stats.acknowledged,s.stats.confirmed)})</small>}
       </td>)}</tr>)}
+    {reports.some(r=>!r.study.stats)&&<tr><td colSpan={reports.length+1}>Reload to see hidden totals after the claim deadline.
+      {reports.filter(r=>!r.study.stats).map(({study:s})=><p key={s.id}>{s.title} · {when(s.claimExpires)}</p>)}
+    </td></tr>}
     {memo && <tr><td colSpan={reports.length+1}><details><summary>How to read memo returns</summary><p>The total includes only confirmed payments. Returning the phrase is optional. Someone who didn’t return it may still have read the memo.</p></details></td></tr>}
   </tbody>
 }

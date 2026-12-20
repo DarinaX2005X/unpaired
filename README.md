@@ -10,11 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://unpaired-zec.vercel.app/#studio"><strong>Open Research Studio</strong></a> ·
+  <a href="https://unpaired-zec.vercel.app/#roles"><strong>Who sees what?</strong></a> ·
+  <a href="https://unpaired-zec.vercel.app/#studio">Open Research Studio</a> ·
   <a href="https://unpaired-zec.vercel.app/#try">Try a study</a> ·
   <a href="https://unpaired-zec.vercel.app/treasury/#treasury">Open Treasury</a> ·
   <a href="https://unpaired-zec.vercel.app/demo.mp4"><strong>Watch the demo</strong></a>
 </p>
+
+**Can a tester decline a follow-up and still get paid?** Research signs a blinded ticket without seeing its serial number. Treasury pays that ticket once without receiving the answers. A shielded Zcash payment keeps the recipient and amount off the public ledger.
+
+In [Who sees what?](https://unpaired-zec.vercel.app/#roles), submit a fictional answer, ask a question, decline it and collect the reward. Try the same ticket with a new receipt key. Treasury returns `USED` and the budget stays unchanged. This runs the real ticket checks with a simulated wallet in a fresh browser session. No funds move.
 
 [![Research Studio with two rounds of the same study](docs/screens/studio.png)](https://unpaired-zec.vercel.app/#studio)
 
@@ -92,6 +97,8 @@ Open [Studio](http://127.0.0.1:4321/#studio) and [Treasury](http://127.0.0.1:432
 
 **Run your own study.** In Studio choose **New study**, enter a task and a question, set the group size and reward, then publish. Open a one-use invitation, respond and ask a follow-up from **Results**. Record a finding and the change. Run a new round with fresh invitations. Keep **Export report** private. **Summary** excludes raw responses, but small counts can still identify people.
 
+Under **Claim settings**, turn on **Delay payment totals** to open claims together after enrollment. Studio and research exports withhold payment counts until tickets expire. Treasury can still process claims.
+
 ## 6. Testing
 
 ```sh
@@ -112,4 +119,4 @@ The [verification guide](tools/verify/README.md) covers blind issuance, independ
 
 ## 8. Demo
 
-[Watch the two-minute film](https://unpaired-zec.vercel.app/demo.mp4) · [Open Unpaired](https://unpaired-zec.vercel.app/) · [Try a study](https://unpaired-zec.vercel.app/#try) · [Inspect testnet evidence](tools/verify/chain.md)
+[Watch the two-minute film](https://unpaired-zec.vercel.app/demo.mp4) · [Who sees what?](https://unpaired-zec.vercel.app/#roles) · [Open Unpaired](https://unpaired-zec.vercel.app/) · [Try a study](https://unpaired-zec.vercel.app/#try) · [Inspect testnet evidence](tools/verify/chain.md)

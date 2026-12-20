@@ -17,7 +17,7 @@ function ratio(value:Count|null){
 }
 function phrase(group:ReviewGroup){
   const m=group.memo
-  return !m?'Off':m.confirmed?m.acknowledged+' of '+m.confirmed:'Waiting'
+  return !m?'Not included':m.confirmed?m.acknowledged+' of '+m.confirmed:'Waiting'
 }
 
 // Each column is a cohort. Never join a memo acknowledgement to a response.
