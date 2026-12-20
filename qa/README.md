@@ -30,3 +30,9 @@ Build the [TAZ binary](../tools/taz/README.md) from this checkout. Supply only t
     python qa/native_receiver.py tools/taz/target/release/taz
 
 Linux requires prlimit. Windows requires Ubuntu on WSL and a local NTFS copy of the binary accessible to Ubuntu. Leave ports 4331, 4332 and 4387 free. The test creates isolated sender and receiver profiles, random operator credentials and an unfunded testnet-mode service. It publishes a study, submits through Chromium, connects a local receiver, checks the address, and stops at **Awaiting approval**. It verifies one claim in Research and removes its own temporary files. No funding, signing of a payment, node query, broadcast or browser extension is involved.
+
+To test the Noir address format with the same local services, run the following variant.
+
+    python qa/native_receiver.py tools/taz/target/release/taz --noir-vector
+
+The installed SDK reads the [public Noir Wallet 2.3.0 fixture](../tools/taz/README.md#noir-wallet-compatibility) from a stand-in browser provider. The test requires the native signer to refuse it first, then enables external receivers only in a disposable, unfunded directory. The same reward can be claimed once after that change. The check verifies the destination stays out of the Research report. It does not authorize an extension account, fund an address or send a transaction.

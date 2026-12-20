@@ -37,7 +37,7 @@ def initialize(directory, binary):
     return wallet
 
 
-def exercise(directory, wallet):
+def exercise(directory, wallet, noir=False):
     key = secrets.token_urlsafe(32)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("UNPAIRED_")}
     env.update(UNPAIRED_MODE="testnet", UNPAIRED_RESEARCH_TOKEN=key,
@@ -77,24 +77,52 @@ def exercise(directory, wallet):
                 tab.get_by_role("link", name="Collect my reward").click()
             claim = popup.value
             claim.get_by_role("button", name="Connect Noir Wallet").wait_for()
-            claim.get_by_text("Use a local TAZ receiver").click()
-            helper = subprocess.Popen(["node", ROOT / "tools/taz/connect.mjs", "--origin", TREASURY],
-                                      cwd=wallet, stdout=subprocess.PIPE, text=True)
-            assert helper.stdout.readline().startswith("Use only")
-            address = helper.stdout.readline().strip().split(": ")[1]
-            code = helper.stdout.readline().strip().split(": ")[1]
-            claim.get_by_label("Pairing code").fill(code)
-            claim.get_by_role("button", name="Connect", exact=True).click()
+            if noir:
+                # Public, deliberately unfunded Noir 2.3.0 interoperability vector.
+                # Only the browser provider is simulated. Both HTTP services,
+                # the SDK and the native signer use their normal implementations.
+                address = "utest1dumh7z6x5xf4ay3wnkvc60uru4hu54y55u0t3xm78v2cqs5nk0zhsqspa4dqcpcj82hmtt049f30kx5z58yzxg3d7y3lpy69pg9vsdy7hdh2qfw8jj2u6vd46ztw7tzf88lydf8p3w7nre6zenfqeayq4e4njagajwvrmelywq76akhk"
+                claim.evaluate("""address => {
+                    window.noirwallet = {isNoirWallet: true, zcash: {
+                        request: async ({method}) => {
+                            if (method === "zcash_requestAccounts") return {shielded: address}
+                            if (method !== "zcash_disconnect") throw Error("Unexpected request")
+                        }
+                    }}
+                }""", address)
+                claim.get_by_role("button", name="Connect Noir Wallet").click()
+            else:
+                claim.get_by_text("Use a local TAZ receiver").click()
+                helper = subprocess.Popen(["node", ROOT / "tools/taz/connect.mjs", "--origin", TREASURY],
+                                          cwd=wallet, stdout=subprocess.PIPE, text=True)
+                assert helper.stdout.readline().startswith("Use only")
+                address = helper.stdout.readline().strip().split(": ")[1]
+                code = helper.stdout.readline().strip().split(": ")[1]
+                claim.get_by_label("Pairing code").fill(code)
+                claim.get_by_role("button", name="Connect", exact=True).click()
             claim.get_by_role("button", name="Use this address").click()
             claim.get_by_role("button", name="Review claim").click()
             assert claim.locator(".up-address").inner_text() == address
+            if noir:
+                with claim.expect_response("**/api/redeem") as denied:
+                    claim.get_by_role("button", name="Claim 0.01 TAZ").click()
+                assert denied.value.json()["code"] == "INVALID_ADDRESS"
+                assert call("report", {"id": study["id"]})["study"]["stats"]["claimed"] == 0
+                # Opt in only on the fresh, unfunded scratch signer.
+                (wallet / "allow-testnet-receivers").touch(exist_ok=False)
+                claim.get_by_role("button", name="Review claim").click()
+                assert claim.locator(".up-address").inner_text() == address
             with claim.expect_response("**/api/redeem") as response:
                 claim.get_by_role("button", name="Claim 0.01 TAZ").click()
             assert response.value.status == 200
             expect(claim.get_by_text("Awaiting approval", exact=True)).to_be_visible()
-            assert call("report", {"id": study["id"]})["study"]["stats"]["claimed"] == 1
-            assert helper.wait(timeout=5) == 0
-            print("PASS native receiver pairing, blind ticket, validation and queued claim. No transfer.")
+            report = call("report", {"id": study["id"]})
+            assert report["study"]["stats"]["claimed"] == 1
+            assert address not in json.dumps(report)
+            if helper:
+                assert helper.wait(timeout=5) == 0
+            label = "Noir public vector via stand-in provider" if noir else "local TAZ receiver pairing"
+            print("PASS", label, "with native validation, one queued claim and no transfer.")
     finally:
         for child in (helper, service):
             if child is not None and child.poll() is None:
@@ -105,13 +133,15 @@ def exercise(directory, wallet):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="Trusted Linux taz executable built from this repository")
+    parser.add_argument("--noir-vector", action="store_true",
+                        help="Use the public dual-receiver fixture through a stand-in provider")
     args = parser.parse_args()
     if not __debug__ or not args.binary.is_file() or not (ROOT / "dist/index.html").exists():
         parser.error("Build the app, enable assertions and supply the taz executable.")
     with tempfile.TemporaryDirectory(prefix="unpaired-receiver-") as tmp:
         try:
             folder = Path(tmp)
-            exercise(folder, initialize(folder, args.binary))
+            exercise(folder, initialize(folder, args.binary), noir=args.noir_vector)
         except Exception as error:
             # Browser exceptions can contain full capability URLs.
             raise SystemExit("Receiver check failed (" + type(error).__name__ + "). Check the build and free ports.") from None
