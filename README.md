@@ -17,31 +17,43 @@
   <a href="tools/verify/chain.md">Testnet evidence</a>
 </p>
 
-From the repository root with Node 22.15+, run `npm ci` and `npm run demo`. Open [Studio](http://127.0.0.1:4321/#studio) and choose **Compare rounds**, or [join as a participant](http://127.0.0.1:4321/#try) without an account. The local demo uses the real study and claims APIs with a simulated wallet. No money moves.
+<p align="center">
+  <img src="docs/screens/studio.png" width="100%" alt="Research Studio with the full study list and two rounds of a privacy setting test">
+</p>
+
+After [local setup](#4-installation), open [Studio](http://127.0.0.1:4321/#studio). Select a study to review responses or choose **New study** to invite your own participants. The sandbox runs the study and claims APIs with sample data and a simulated wallet.
 
 ## 1. Team
 
-[Darina](https://github.com/DarinaX2005X) led the product, design direction and implementation. **Identity, Access & Communication** is the sole category. No challenge or companion repository is required.
+[Darina](https://github.com/DarinaX2005X) is the sole team member. She leads product strategy, design and implementation.
+
+| Category | Challenge |
+| --- | --- |
+| Identity, Access & Communication | None selected |
 
 **Before the event** · Development started December 17, 2026. The December 18 baseline at `f98c444cb2eacb0bd40e69c73c30ab0c6eda26a8` already included the editor, QR invitations, responses, private threads, findings, rounds, basic comparisons, blind tickets, Treasury and recovery, the native client, verification tools and both testnet trials.
 
-**During the event** · December 20 work adds the optional device inbox, original answers in conversations, decisions and declines, evidence-to-thread navigation, progressive editing, project grouping, cohort and finding review, queue prioritization, a counts-only download, Noir Wallet integration, one-use local TAZ pairing and expanded verification. Review with `git diff f98c444..HEAD`.
+**During the event** · December 20 work adds the optional device inbox, original answers in conversations, decisions and declines, evidence-to-thread navigation, progressive editing, project grouping, cohort and finding review, queue prioritization, a counts-only download, Noir Wallet integration, one-use local TAZ pairing and expanded verification. [See the changes since December 18](https://github.com/DarinaX2005X/unpaired/compare/f98c444...main).
 
 **AI and reuse** · Claude and Codex assisted substantially with research, design, code, tests and documentation. The project uses React, Vite, SQLite, Lucide, Fontsource, Cloudflare’s blindrsa-ts and the Zcash Rust crates. See the [dependency and licence inventory](docs/licenses.md) and [MIT licence](LICENSE).
 
 ## 2. Project description
 
-A tester expects a privacy switch to hide their balance from someone on the bus. The researcher can ask what the tester expected, share a revised label or explain why the team kept the original. The tester can clarify or decline. Either way, their original answer stands and the same reward is available.
+A wallet team wants to know whether people understand a privacy switch. One tester expects it to hide their balance from the passenger beside them on the bus. The team can ask why, share a clearer label and let the tester correct its interpretation. Their original answer stays intact. A critical answer or a decision to stop replying has no effect on the reward.
 
-The organizer invites a fresh group to test the change. In the **synthetic** example, 8 of 12 missed the intended meaning in the first group. In the next group, 2 of 12 missed it. One expected the balance to disappear and one was unsure. These are different groups. The change needs a human judgment. The seeded comparison issues no reward tickets.
+The team invites new people to try the revised switch. In the sample study, **8 of 12** missed the intended meaning in the first group and **2 of 12** in the second. One still expected a hidden balance. The other was unsure. These are separate groups with synthetic responses. The team decides whether to revise the control again.
 
-<p align="center">
-  <img src="docs/screens/rounds.png" alt="Two groups tried the privacy switch. Eight of twelve and two of twelve missed its meaning. One person in the second group still expected a hidden balance." width="100%">
-</p>
-
-Choose **Round 1** and **Read thread** to see the comment about the bus. Compare the original answer with the clarification. The team decides whether the problem still needs work.
+Choose **Compare rounds** under **Auto-shield setting**, then **Round 1** and **Read thread** to inspect the example.
 
 ## 3. Zcash integration and architecture
+
+A conversation pass opens the participant’s own answers and replies. A separate reward ticket lets Treasury pay once without receiving the answers. The researcher sees aggregate payment counts and never needs a wallet address.
+
+<p align="center">
+  <img src="docs/screens/treasury.png" width="100%" alt="Private Treasury shows the study budget and one claim awaiting review">
+</p>
+
+In this sandbox study, the team budgeted 0.1 simulated TAZ for ten people. One person has claimed 0.01. Treasury can review the destination and amount without seeing the participant’s comments.
 
 | Boundary | What happens |
 | --- | --- |
@@ -56,7 +68,7 @@ Choose **Round 1** and **Read thread** to see the comment about the bus. Compare
 
 ## 4. Installation
 
-Use Node 22.15+ with npm and the locked dependencies. Tested with Node 22.23.5. From the web repository root run
+Use Node.js 22.15 or newer and npm. Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -67,17 +79,36 @@ This builds and starts the sandbox. Allow time for first-run signing keys. Use t
 
 ## 5. Running the project
 
-1. Open [Research Studio](http://127.0.0.1:4321/#studio). Try the example comparison or start a new study. Enter a task and a question, set capacity and a positive reward, preview, publish and create a single-use invitation.
-2. Open the invitation in another browser profile. Submit feedback. On a personal device choose **Save to private inbox**. On a shared device take separate backups before exiting.
-3. In **Results**, open the written answer and ask a question. In the [private inbox](http://127.0.0.1:4321/#inbox) choose **Read the team’s reply**. Reply or decline. The team can send a decision and another question.
-4. Choose **Collect my reward** independently. Confirm the simulated destination. Save the receipt. In [Treasury](http://127.0.0.1:4322/#treasury) filter by study, review, approve the simulation and check confirmation. A second redemption cannot create another payment.
-5. Record a finding and a change, then run the study again with new invitations. Compare counts and denominators. **Export report** is private. **Summary** downloads only aggregate counts by question and option position, round and environment flags. Review small counts before sharing. No publication or public quotation is enabled.
+### Collect a reward
+
+[Try the study](http://127.0.0.1:4321/#try). The sandbox requires no account or wallet setup.
+
+1. Read the payment preview and submit your answers. On your own device you can save both passes to your private inbox. On a shared device take separate backups before exiting.
+2. Select **Collect my reward**, choose a simulated wallet and review your claim. Keep the receipt.
+3. Open **Review this payment in Treasury** from the receipt. Approve the simulation and check confirmation. Return to the receipt and refresh. Trying the same ticket again cannot create a second payment.
 
 <p align="center">
-  <img width="35%" src="docs/screens/task.png" alt="Participant reviewing a simulated payment before answering three questions">
+  <img width="39%" src="docs/screens/collect.png" alt="Participant reviews a simulated 0.01 TAZ claim">
   &nbsp;&nbsp;
-  <img width="35%" src="docs/screens/receipts.png" alt="Treasury offers separate actions for an unused reward ticket and a saved payment receipt">
+  <img width="39%" src="docs/screens/paid.png" alt="The participant’s receipt after Treasury confirms the simulated payment">
 </p>
+
+### Run your own study
+
+1. In **New study**, enter a task and a question. Set the group size and reward. Preview, publish and open a single-use invitation in a separate browser profile.
+2. Submit a response. From **Results**, ask a question about that answer. The participant can open **Read the team’s reply** to clarify or decline.
+3. Record a finding and the change you made. Run another round with fresh invitations and compare the results.
+4. Keep **Export report** private. It includes raw answers. **Summary** keeps aggregate counts by question and option position, the round and environment flags. Review small counts before sharing.
+
+### Screenshots
+
+| Compare two groups | Review a participant’s explanation |
+| --- | --- |
+| [![Round comparison](docs/screens/rounds.png)](docs/screens/rounds.png) | [![Research thread](docs/screens/thread.png)](docs/screens/thread.png) |
+
+| Try the task | Read the team’s decision | Return with a receipt |
+| --- | --- | --- |
+| [![Payment preview](docs/screens/task.png)](docs/screens/task.png) | [![Private follow-up](docs/screens/decision.png)](docs/screens/decision.png) | [![Receipt recovery](docs/screens/receipts.png)](docs/screens/receipts.png) |
 
 ## 6. Testing
 
@@ -88,7 +119,7 @@ node tools/verify/check.mjs
 node tools/verify/check.mjs --all
 ```
 
-The [verification guide](tools/verify/README.md) covers temporary stores, cross-role checks, two rounds, corrupted export controls and offline evidence checks. The full run adds concurrent claims, crash recovery and offline native tests requiring Linux or WSL with Rust and cached locked crates. The [Chromium suites](qa/README.md) cover publication, isolated browser roles, interrupted collection, recovery files, shared-device exit and comparison. Local tests use synthetic data. They do not query the chain.
+The [verification guide](tools/verify/README.md) covers temporary stores, cross-role checks, two rounds, corrupted export controls and offline evidence checks. The full run adds concurrent claims, crash recovery and offline native tests requiring Linux or WSL with Rust and cached locked crates. The [Chromium suites](qa/README.md) cover publication, isolated browser roles, interrupted collection, recovery files, shared-device exit and comparison. The [optional native receiver test](qa/README.md#optional-native-receiver-check) queues a claim with disposable testnet profiles and stops before approval. These local checks use synthetic data without querying the chain.
 
 ## 7. Project limitations
 
