@@ -5,6 +5,8 @@ import { blind, finish } from '../shared/tickets.mjs'
 const secret = () => randomBytes(32).toString('base64url')
 const day = 86400000
 const choices = ['The sender and recipient', 'Anyone with the transaction ID', 'I’m not sure']
+const memoHint = 'Only you and the recipient can read this note.'
+const memoChange = 'Added “' + memoHint + '” below the memo.'
 const releases = [
   {
     title: 'Payment preview · Original',
@@ -16,11 +18,11 @@ const releases = [
       ['2', 2, 'I would leave the memo blank just in case.'],
       ['4', 0, 'The word memo was familiar, but I had to think.'],
     ],
-    states: ['confirmed', 'confirmed', 'confirmed', 'confirmed'],
+    states: ['acknowledged', 'confirmed', 'acknowledged', 'acknowledged'],
   },
   {
     title: 'Payment preview · Revised',
-    preview: 'Send 0.05 TAZ\nMemo: Lunch on Friday\nOnly you and the recipient can read this note.\nFee: 0.0001 TAZ\nConfirm',
+    preview: 'Send 0.05 TAZ\nMemo: Lunch on Friday\n' + memoHint + '\nFee: 0.0001 TAZ\nConfirm',
     rows: [
       ['5', 0, 'The sentence under the memo answered my question.'],
       ['4', 0, 'I noticed the explanation when I checked the fee.'],
@@ -44,16 +46,15 @@ function setup(release) {
       {id: 'clarity', type: 'rating', prompt: 'How clear was the payment preview?', required: true},
       {id: 'notes', type: 'text', prompt: 'What helped you decide, or left you unsure?', required: false},
     ],
-    capacity: 24, reward: 1000000, memoTest: release === releases[1],
+    capacity: 24, reward: 1000000, memoTest: true,
     closes: now + 30 * day, claimOpens: 0, claimExpires: now + 45 * day,
   }
 }
 
-async function issue(research, token, [clarity, choice, notes, response]) {
+async function issue(research, token, [clarity, choice, notes, response], returnKey) {
   const {id, publicKey} = await research.enter({token})
   const key = await crypto.subtle.importKey('jwk', publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])
   const {request, state} = await blind(key, id)
-  const returnKey = secret()
   const answers = {clarity, audience: choices[choice], notes}
   const {reply} = await research.submit({token, answers, request, returnKey})
   if (response) {
@@ -63,6 +64,25 @@ async function issue(research, token, [clarity, choice, notes, response]) {
     await research.respond({returnKey, text: response})
   }
   return {policy: id, ticket: await finish(key, state, reply)}
+}
+
+async function shareMemoChange(research, id, returnKey) {
+  const {answers} = await research.conversation({returnKey})
+  const {threads} = await research.results({id})
+  const threadId = threads.find(t => t.answers.notes === answers.notes).id
+  const findingId = 'memo-audience'
+  await research.saveFinding({id, finding: {
+    id: findingId,
+    statement: 'Two people were unsure who could read the memo. One thought anyone with the transaction ID could read it.',
+    metric: {questionId: 'audience', values: choices.slice(1)},
+    quotes: [{threadId, text: answers.notes}],
+  }})
+  await research.addressFinding({id, findingId, changeNote: memoChange})
+  await research.followup({id, threadId, decision: 'changed',
+    text: 'We put a line below the memo as you suggested. It reads “' + memoHint + '”',
+    question: 'What, if anything, would still make you hesitate to add a note?'})
+  await research.respond({returnKey,
+    text: 'Now I know who can read it. I’d still check whether the note appears in a lock screen notification.'})
 }
 
 async function simulate(treasury, pass, target) {
@@ -189,22 +209,34 @@ async function seedRounds(research) {
   }})
 }
 
-export async function seedSandbox(research, treasury) {
-  if ((await treasury.treasury({})).mode !== 'sandbox') throw Error('Examples require sandbox mode.')
-  const existing = await research.studies({})
+async function seedPaymentRounds(research, treasury) {
+  let previousId
   for (const release of releases) {
-    if (existing.some(s => s.example && s.title === release.title)) continue
-    const {id} = await research.publish({setup: setup(release)}, true)
+    const study = setup(release)
+    if (previousId) study.round = {previousId, changeNote: memoChange}
+    const {id} = await research.publish({setup: study}, true)
     const tokens = release.rows.map(() => secret())
     await research.invite({id, hashes: await Promise.all(tokens.map(invitationHash))})
     const passes = []
-    for (const [i, row] of release.rows.entries()) passes.push(await issue(research, tokens[i], row))
-    if (release === releases[0]) await research.close({id})
+    const firstKey = secret()
+    for (const [i, row] of release.rows.entries()) passes.push(await issue(research, tokens[i], row, i === 0 ? firstKey : secret()))
+    // Claims and optional phrase returns are sampled independently of what each person said.
     for (const target of release.states) {
       const [pass] = passes.splice(randomInt(passes.length), 1)
       await simulate(treasury, pass, target)
     }
+    if (release === releases[0]) {
+      await research.close({id})
+      await shareMemoChange(research, id, firstKey)
+      previousId = id
+    }
   }
+}
+
+export async function seedSandbox(research, treasury) {
+  if ((await treasury.treasury({})).mode !== 'sandbox') throw Error('Examples require sandbox mode.')
+  // Never link older, independent examples or change the terms of already issued tickets.
+  if (!(await research.studies({})).length) await seedPaymentRounds(research, treasury)
 
   // A full workspace keeps its own studies and simply goes without this example.
   await seedRounds(research).catch(error => { if (error.code !== 'STUDY_LIMIT') throw error })

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { blind, finish } from '../shared/tickets.mjs'
 import { invitationHash } from '../shared/invitations.mjs'
 import { start, configuration } from '../server/app.mjs'
+import { roundsTitle, seedSandbox } from '../server/seed.mjs'
 
 const secret = () => randomBytes(32).toString('base64url')
 const client = origin => async (verb, body = {}, expected = 200) => {
@@ -27,6 +28,71 @@ test('testnet is explicit and requires different operator credentials', () => {
   assert.throws(() => configuration({...env, UNPAIRED_TREASURY_TOKEN: token}))
   assert.equal(configuration({...env, UNPAIRED_TREASURY_TOKEN: secret()}).mode, 'testnet')
 })
+
+test('existing standalone payment examples receive no new terms, relationships, messages or payments', async () => {
+  const original = {example: true, title: 'Payment preview · Original', memoTest: false, round: {ordinal: 1}}
+  const revised = {example: true, title: 'Payment preview · Revised', memoTest: true, round: {ordinal: 1}}
+  const settings = [
+    {id: 'a', example: true, title: roundsTitle, round: {ordinal: 1}},
+    {id: 'b', example: true, title: roundsTitle, round: {ordinal: 2, previousId: 'a'}},
+  ]
+  // Read-only doubles also cover a partially populated legacy store. Any write would throw.
+  for (const old of [[original, revised], [original], [revised]]) {
+    const studies = [...old, ...settings]
+    const before = structuredClone(studies)
+    await seedSandbox({studies: async () => studies}, {treasury: async () => ({mode: 'sandbox'})})
+    assert.deepEqual(studies, before)
+  }
+})
+
+async function checkPaymentRounds(r, p, studies) {
+  const first = studies.find(s => s.title === 'Payment preview · Original')
+  const revised = studies.find(s => s.title === 'Payment preview · Revised')
+  assert.deepEqual([first.round.ordinal, revised.round.ordinal], [1, 2])
+  assert.equal(first.round.nextId, revised.id)
+  assert.equal(revised.round.previousId, first.id)
+  assert.equal(revised.round.projectId, first.id)
+  assert.deepEqual([first.status, revised.status], ['closed', 'open'])
+  assert.deepEqual(first.questions, revised.questions)
+  assert.deepEqual([first.responses, revised.responses], [5, 6])
+  assert.deepEqual(first.stats, {claimed: 4, submitted: 4, confirmed: 4, acknowledged: 3})
+  assert.deepEqual(revised.stats, {claimed: 5, submitted: 4, confirmed: 3, acknowledged: 2})
+  for (const s of [first, revised]) {
+    const {fund, payments} = await p('finance', {id: s.id})
+    assert.ok(s.memoTest && fund.memoTest)
+    assert.equal(payments.filter(pay => pay.acknowledged).length, s.stats.acknowledged)
+    assert.equal(payments.filter(pay => pay.state === 'confirmed').length, s.stats.confirmed)
+  }
+  const comparison = await r('compareRounds', {id: revised.id})
+  const audience = comparison.questions.find(q => q.id === 'audience')
+  assert.deepEqual(audience.before.counts.map(c => c.count), [2, 1, 2])
+  assert.deepEqual(audience.after.counts.map(c => c.count), [5, 0, 1])
+  const finding = comparison.findings.find(f => f.id === 'memo-audience')
+  assert.deepEqual(finding.metric, {questionId: 'audience', values: ['Anyone with the transaction ID', 'I’m not sure']})
+  assert.deepEqual(finding.before, {count: 3, total: 5})
+  assert.deepEqual(finding.after, {count: 1, total: 6})
+  assert.equal(finding.status, 'addressed')
+  assert.equal(finding.changeNote, comparison.changeNote)
+  const hint = 'Only you and the recipient can read this note.'
+  assert.ok(finding.changeNote.includes(hint))
+  assert.ok(!first.task.includes(hint) && revised.task.includes(hint))
+  const [{threadId, text}] = finding.quotes
+  const {threads} = await r('results', {id: first.id})
+  const objection = threads.find(row => row.id === threadId)
+  assert.equal(text, 'I looked for a lock next to the note.')
+  assert.equal(objection.answers.notes, text)
+  assert.equal(objection.answers.audience, 'I’m not sure')
+  const {messages} = objection
+  assert.deepEqual(messages.map(m => m.from), ['researcher', 'participant', 'researcher', 'participant'])
+  assert.match(messages[1].text, /below the memo/)
+  assert.equal(messages[2].decision, 'changed')
+  assert.ok(messages[2].text.includes(hint) && messages[2].question)
+  assert.match(messages[3].text, /lock screen notification/)
+  const fresh = await r('results', {id: revised.id})
+  assert.ok(!fresh.threads.some(row => threads.some(old => old.id === row.id)))
+  assert.ok(!JSON.stringify(fresh.threads).includes(text))
+  return objection
+}
 
 test('two-origin invitation, independent conversation, interruption and one redemption', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'unpaired-journey-'))
@@ -50,11 +116,12 @@ test('two-origin invitation, independent conversation, interruption and one rede
   await assert.rejects(start(env), error => error.errcode === 5)
 
   const original = await r('studies')
-  // Two payment-memo examples and the two rounds of the settings example.
+  // Two rounds each for the payment preview and the settings example.
   assert.equal(original.length, 4)
   assert.ok(original.every(s => s.example && s.responses > 0))
   assert.ok(original.some(s => s.status === 'closed'))
-  const second = original.find(s => s.round.ordinal === 2)
+  const objection = await checkPaymentRounds(r, p, original)
+  const second = original.find(s => s.title === roundsTitle && s.round.ordinal === 2)
   const comparison = await r('compareRounds', {id: second.id})
   const finding = comparison.findings.find(f => f.id === 'misread-setting')
   assert.deepEqual(finding.before, {count: 8, total: 12})
@@ -72,6 +139,11 @@ test('two-origin invitation, independent conversation, interruption and one rede
   await r('enter', {token: hashes[0]}, 404)
   const session = await r('enter', {token})
   assert.equal(session.id, open.id)
+  assert.equal(session.task, open.task)
+  assert.ok(!Object.hasOwn(session, 'round'))
+  for (const value of [open.round.previousId, open.round.changeNote, objection.answers.notes, objection.messages[3].text]) {
+    assert.ok(!JSON.stringify(session).includes(value))
+  }
   const {id, publicKey} = session
   assert.ok(session.memoTest && session.claimOpens === 0)
   const key = await crypto.subtle.importKey('jwk', publicKey, {name: 'RSA-PSS', hash: 'SHA-384'}, true, ['verify'])
@@ -99,6 +171,9 @@ test('two-origin invitation, independent conversation, interruption and one rede
   await app.close()
   app = await start(env)
   assert.equal((await r('studies')).length, original.length)
+  const prior = await r('results', {id: open.round.previousId})
+  assert.deepEqual(prior.threads.find(row => row.id === objection.id), objection)
+  assert.equal(prior.findings.length, 1)
   assert.deepEqual(await r('conversation', {returnKey}), declined)
   assert.equal((await r('submit', submission)).reply, reply)
   const pass = {policy: id, ticket: await finish(key, state, reply)}
