@@ -1,10 +1,10 @@
 @font-face{font-family:DM Sans;src:url('@fontsource-variable/dm-sans/files/dm-sans-latin-standard-normal.woff2') format('woff2');font-weight:100 1000;font-display:swap}
 /* One light, coming from the upper left. Blue carries action and conversation. Gold carries money and nothing else. */
 :root {
-  --ink:#10214c; --action:#204bbe; --sub:#425981; --faint:#5d7096;
+  --ink:#10214c; --action:#173fb0; --sub:#374f7d; --faint:#5d7096;
   --red:#8d2437; --green:#1f6a45; --gold-ink:#312912;
   --sky:#eaf1ff; --mist:#dfe8fb; --line:#c8d5f0;
-  --surface:linear-gradient(150deg,#ffffffd6,#ffffff8f);
+  --surface:linear-gradient(135deg,#fffef9ea,#f7faffbf);
   --soft:inset 0 1px 1px #fff,0 1px 2px #33477a26,0 6px 20px #455d9f0a;
   --lift:inset 0 1px 1px #fff,0 2px 4px #1a347b12,0 14px 38px #1a347b14;
   --gold:radial-gradient(ellipse at 20% 0,#fff7a8,transparent 62%),linear-gradient(165deg,#ffe369 22%,#ffcf28);
@@ -42,8 +42,13 @@ button{border:none;padding:0;background:none}
 
 /* The woven field behind every working screen */
 .ui-world,.ui-world canvas{position:fixed;pointer-events:none}
-.ui-world{z-index:-1;inset:0;overflow:hidden;background:radial-gradient(64% 61% at 100% 100%,#ffdb6e55,transparent 70%),radial-gradient(48% 57% at 0 80%,#83a9fc6b,transparent 88%),radial-gradient(47% 55% at 66% 51%,#fffefbdf,transparent),linear-gradient(120deg,#c6d9ff,#e5eeff 31%,#f4f6ff 70%,#d8e5ff)}
-.ui-world-sun{background:radial-gradient(60% 70% at 92% 96%,#ffd65c7a,transparent 70%),linear-gradient(110deg,#c0d6ff,#edf2ff 31%,#fffef5 64%,#ffe697)}
+/* Cool workspace, warmer light at the payment boundary. Keep text on the light center. */
+.ui-world{z-index:-1;inset:0;overflow:hidden;background:
+  radial-gradient(ellipse 44% 55% at 96% 85%,#fff2c6a1,transparent),
+  radial-gradient(ellipse 67% 77% at 12% 74%,#b4ccff91,transparent),
+  linear-gradient(125deg,#aabfff 0%,#d5e4ff 28%,#edf4ff 61%,#c4d4ff 100%)}
+.ui-world-sun{background:radial-gradient(72% 76% at 97% 94%,#ffda68ad,transparent 85%),linear-gradient(121deg,#b8cfff,#e6efff 34%,#fff8e5 73%,#ffecb5)}
+.ui-world::after{content:"";position:absolute;inset:0;background:var(--weave);opacity:.16}
 .ui-world canvas{width:calc(100% + 22px);height:calc(100% + 22px);inset:-11px;transition:transform 1.6s cubic-bezier(.22,.61,.36,1)}
 
 /* Fields */
@@ -139,7 +144,7 @@ svg.crest{display:block;width:clamp(120px,14vw,190px);height:auto;filter:drop-sh
 .ui-message.ui-sent::before{background:linear-gradient(#0f224b,#7285a8)}
 .ui-message.ui-sent b{color:var(--ink)}
 .ui-write{border-radius:24px;padding:18px 22px;font-size:17px;line-height:1.45;background:#ffffffbd;box-shadow:var(--soft);min-height:120px}
-.ui-toggle,.ui-tabs{display:flex;align-items:center;flex-wrap:wrap;width:fit-content;max-width:100%;gap:2px;padding:4px;border-radius:40px;background:#cfddfa99;box-shadow:inset 0 1px 3px #344d7e21,0 1px 2px #fff}
+.ui-toggle,.ui-tabs{display:flex;align-items:center;flex-wrap:wrap;width:fit-content;max-width:100%;gap:2px;padding:4px;border-radius:40px;background:#eaf1ffb5;box-shadow:inset 0 1px 1px #ffffffed,0 2px 3px #405b9226,0 8px 22px #243e7e10}
 .ui-toggle button,.ui-tabs>a,.ui-tabs>button:not(.ui-btn){
   display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 17px;border-radius:30px;
   font-size:15px;font-weight:620;color:#223960;text-decoration:none;transition:background .18s,box-shadow .18s
@@ -207,7 +212,7 @@ summary:is(:hover,:focus-visible){color:#103ad0}
 .ui-brand{text-decoration:none;justify-self:start;color:var(--ink)}
 .ui-logo{display:inline-flex;align-items:center;font-size:27px;font-weight:760;letter-spacing:-.038em;line-height:1;color:var(--ink)}
 .ui-logo svg{width:29px;height:29px;margin-right:1px}
-.ui-nav{display:flex;align-items:center;gap:2px;padding:5px;border-radius:60px;background:#cfddfa99;box-shadow:inset 0 1px 3px #344d7e21,0 1px 2px #fff}
+.ui-nav{display:flex;align-items:center;gap:2px;padding:5px;border-radius:60px;background:#eaf1ffb5;box-shadow:inset 0 1px 1px #ffffffed,0 2px 3px #405b9226,0 8px 22px #243e7e10}
 .ui-nav a,.ui-nav button{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 19px;border-radius:40px;font-size:15px;font-weight:640;color:#223960;text-decoration:none;white-space:nowrap;transition:background .18s}
 .ui-nav svg{width:17px;height:17px;flex:none}
 .ui-nav a[aria-current]{color:#fff;background:var(--navy);box-shadow:var(--navy-shadow)}
@@ -224,13 +229,21 @@ summary:is(:hover,:focus-visible){color:#103ad0}
   .ui-nav{grid-row:2;grid-column:1/-1;justify-self:stretch}
   .ui-nav :is(a,button){flex:1;justify-content:center;padding:0 10px}
 }
-@media(max-width:400px){
+@media(max-width:570px){
   .ui-logo{font-size:24px}.ui-logo svg{width:25px;height:25px}
   .ui-nav :is(a,button){font-size:14px;padding:0 6px;gap:5px}
   .ui-nav svg{display:none}
 }
+@media(max-width:570px){
+  .ui-nav:has(button){flex-wrap:wrap;border-radius:24px}
+  .ui-nav:has(button)>*{flex-basis:42%}
+}
 @media(max-width:640px){
-  .ui-btn{font-size:15px;padding:0 17px}
+  .ui-btn:not(.ui-round){font-size:15px;padding:0 17px}
   .ui-page{padding-top:22px}
 }
 @media print{.ui-head,.ui-world{display:none}.ui-page{padding:0;width:100%}}
+
+.ui-counts{display:grid;gap:16px;font-variant-numeric:tabular-nums}
+.ui-counts>div{padding:14px 18px;border-radius:17px;background:#ffffff91}
+.ui-counts .row{color:var(--sub);font-size:14px;margin-top:8px;gap:6px 18px}

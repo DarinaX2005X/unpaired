@@ -59,7 +59,7 @@ function Budget({ledger, funds}: {ledger: Ledger, funds: Fund[]}) {
       <div className="tr-wallet">
         <span className="tr-caption"><Wallet aria-hidden/>{sandbox ? 'Simulated' : 'Testnet'} wallet</span>
         <strong className={balance.length > 12 ? 'tr-long' : ''}>{balance}</strong>
-        <p>Shared across all studies. Budgets exclude fees.</p>
+        <p>Shared across all studies. {sandbox?'No fees in simulation.':'Allow 2,000 zats per payment plus at least 1 zat of change.'}</p>
       </div>
     </section>
   </div>
@@ -105,7 +105,7 @@ function PaymentDetails({p, demo, example, busy, blocked, error, outcome, act, c
       {p.issue && <Notice kind="error">{p.issue}</Notice>}
       {outcome && lookup && <p role="status" className="tr-result">{outcome}</p>}
       {send && <p>{demo ? 'Approval simulates a transfer. No funds move.' :
-        'Approval sends testnet funds to this address. You cannot reverse a transfer.'}
+        'Approval sends testnet coins to this address. Allow a 2,000 zat fee and at least 1 zat of change. You cannot reverse a transfer.'}
         {p.memoTest && ' The wallet will include an optional memo phrase.'}</p>}
       {lookup && <p>{p.state === 'review' ? 'Reconcile with the wallet to resolve the uncertain outcome.' :
         'The wallet has submitted this payment. Check for a block confirmation.'} This check cannot send another payment.</p>}
@@ -146,6 +146,7 @@ function FundCard({fund:f, demo}: {fund:Fund, demo:boolean}) {
   return <article className="tr-fund">
     <div className="tr-terms">
       <h3>{f.title} {f.example && <span className="chip">Example</span>}</h3>
+      <p className="muted">Study …{f.id.slice(-6)}</p>
       <p className="tr-reward"><span className="tr-coin">{money(f.capacity*f.reward)}</span>
         <span>{f.capacity} {f.capacity === 1 ? 'place' : 'places'} at {money(f.reward)}</span></p>
       <p className="muted">{f.closed && 'Enrollment closed. '}Claims {f.claimOpens > Date.now() ? 'open ' + when(f.claimOpens) + ' and ' : ''}
@@ -251,7 +252,13 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
   const funds = ledger?.funds.filter(f=>!fundId || f.id === fundId) ?? []
   const examples = new Set(funds.filter(f=>f.example).map(f=>f.id))
   const payments = ledger?.payments.filter(p=>!fundId || p.policy === fundId) ?? []
-  const pending = payments.filter(p=>p.state !== 'confirmed')
+  // An uncertain send must be checked before the operator retries other claims.
+  const priority:Record<PaymentState,number> = {review:0,submitted:1,failed:2,queued:3,processing:4,confirmed:5}
+  const pending = payments.filter(p=>p.state !== 'confirmed').sort((a,b)=>
+    priority[a.state]-priority[b.state] || Number(examples.has(a.policy))-Number(examples.has(b.policy)))
+  const uncertain = pending.filter(p=>p.state==='review').length
+  const checking = pending.filter(p=>p.state==='submitted').length
+  const ready = pending.filter(p=>p.state==='queued'||p.state==='failed').length
   const visible = paid ? payments.filter(p=>p.state === 'confirmed') : pending
   const detail = payments.find(p=>p.id === selected)
   const filter = funds.find(f=>f.id===fundId)
@@ -268,7 +275,7 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
       </div>
       <Button tone="soft" className="tr-refresh" busy={refreshing} disabled={!!working} onClick={()=>refresh(true)}><RefreshCw/><span>Refresh</span></Button>
     </div>}>
-      {demo ? 'Simulated payments only. No funds move.' : 'Shielded testnet payments only.'}
+      {demo ? 'Simulated payments only. No funds move.' : 'Shielded testnet payments only.'} Approval depends on a valid ticket. Answers and replies stay in Research.
     </Intro>
     {stale && <Notice kind="error">{stale}</Notice>}
     {!ledger && !stale && <p role="status">Loading payments…</p>}
@@ -278,7 +285,11 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
         <div className="tr-heading">
           <div>
             <h2>Payments</h2>
-            <p className="muted">{demo ? 'Approving a payment here simulates the transfer.' : 'Approving a payment here sends shielded testnet funds.'}</p>
+            <p className="muted">{paid?'Confirmed transfers and their transaction details.':uncertain
+              ? `${uncertain} with an uncertain outcome. Reconcile these with the wallet first.`
+              : checking ? `${checking} awaiting confirmation · ${ready} ready to review`
+              : ready ? `${ready} ready to review. Check each destination before approval.`
+              : pending.length?'Wallet processing in progress. This list updates automatically.':'New claims appear here automatically.'}</p>
           </div>
           <div className="tr-switch ui-toggle">
             <button aria-pressed={!paid} onClick={()=>setPaid(false)}>Open <span>{pending.length}</span></button>
@@ -296,7 +307,7 @@ export default function Treasury({env}: {env:Env, parts:string[]}) {
           </li>
           {visible.map(p=><li key={p.id} className={'tr-row tr-row-' + p.state}>
             <div className="tr-study"><b>{p.title}</b> {examples.has(p.policy) && <span className="chip">Example</span>}
-              <p className="muted">Payment …{p.id.slice(-6)}</p></div>
+              <p className="muted">Study …{p.policy.slice(-6)} · Payment …{p.id.slice(-6)}</p></div>
             <code>{shortAddress(p.address)}</code>
             <div className="tr-sum"><b className="tr-amount">{money(p.amount)}</b><State state={p.state}/></div>
             <Button tone={p.state === 'queued' || p.state === 'failed' ? 'sun' : p.state === 'review' ? 'ink' : 'soft'} disabled={!!working}

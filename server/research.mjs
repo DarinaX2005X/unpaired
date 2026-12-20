@@ -166,6 +166,11 @@ export function createResearch(db, bridge, mode) {
       author TEXT NOT NULL, body TEXT NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS byThread ON messages(thread,seq);
+    CREATE TABLE IF NOT EXISTS message_context (
+      seq INTEGER PRIMARY KEY REFERENCES messages(seq),
+      kind TEXT NOT NULL CHECK(kind IN ('changed','kept','declined')),
+      question TEXT
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS publications (
       requestHash TEXT PRIMARY KEY, study TEXT UNIQUE NOT NULL REFERENCES studies(id), setupHash TEXT NOT NULL
     ) STRICT;
@@ -267,7 +272,7 @@ export function createResearch(db, bridge, mode) {
       const row = db.prepare(`SELECT t.id,t.answers FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
         WHERE i.study=? AND t.id=?`).get(id, quote.threadId)
       const sources = row ? [...Object.values(JSON.parse(row.answers)),
-        ...messages(row.id).filter(m => m.from === 'participant').map(m => m.text)] : []
+        ...messages(row.id).filter(m => m.from === 'participant' && !m.declined).map(m => m.text)] : []
       if (!sources.some(source => source.includes(quote.text))) {
         fail(422,'QUOTE','Quote only words a participant wrote in this study.')
       }
@@ -297,26 +302,45 @@ export function createResearch(db, bridge, mode) {
     return row
   }
 
-  const messages = id => db.prepare(`SELECT author AS "from",body AS text FROM messages
-    WHERE thread=? ORDER BY seq`).all(id).map(m => ({...m}))
-  function post(thread, author, body) {
+  // Ordinary messages, including those from older stores, have no context row.
+  const messages = id => db.prepare(`SELECT author AS "from",body AS text,kind,question
+    FROM messages LEFT JOIN message_context USING(seq) WHERE thread=? ORDER BY seq`)
+    .all(id).map(({from,text,kind,question}) => {
+      if (kind === 'declined') return {from,text,declined:true}
+      if (kind) return {from,text,decision:kind,...(question ? {question} : {})}
+      return {from,text}
+    })
+  function post(thread, author, {text,decision,question,declined,after}) {
     write(() => {
-      const last = db.prepare('SELECT author,body FROM messages WHERE thread=? ORDER BY seq DESC LIMIT 1').get(thread)
-      // Resending after a lost reply must not post the same message twice.
-      if (last?.author === author && last.body === body) return
-      const {sent} = db.prepare('SELECT count(*) AS sent FROM messages WHERE thread=? AND author=?').get(thread,author)
+      const history = messages(thread)
+      const last = history.at(-1)
+      if (declined) {
+        // Bind a decline to the prompt the participant actually saw, including on retry.
+        if (history[after]?.declined) return
+        if (after !== history.length || last?.from !== 'researcher' || (last.decision && !last.question)) {
+          fail(409,'THREAD_CHANGED','Refresh this conversation to see the latest question.')
+        }
+      } else if (last?.from === author && !last.declined && last.text === text &&
+          last.decision === decision && last.question === question) return
+      const sent = history.filter(m => m.from === author).length
       if (sent >= messageLimit) {
         fail(409,'THREAD_FULL','This conversation has reached its limit of ' + messageLimit + ' messages from each side.')
       }
-      db.prepare('INSERT INTO messages(thread,author,body) VALUES (?,?,?)').run(thread,author,body)
+      const {lastInsertRowid} = db.prepare('INSERT INTO messages(thread,author,body) VALUES (?,?,?)')
+        .run(thread,author,declined ? 'I’ll pass on this question.' : text)
+      if (decision || declined) {
+        db.prepare('INSERT INTO message_context(seq,kind,question) VALUES (?,?,?)')
+          .run(lastInsertRowid,declined ? 'declined' : decision,question ?? null)
+      }
     })
   }
   function conversation(returnKey, body) {
-    const row = db.prepare(`SELECT t.id,s.setup FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
+    const row = db.prepare(`SELECT t.id,t.answers,s.setup FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
       JOIN studies s ON s.id=i.study WHERE t.returnHash=?`).get(digest(returnKey))
     if (!row) fail(404,'NOT_FOUND','Conversation not found.')
     if (body) post(row.id,'participant',body)
-    return {title:JSON.parse(row.setup).title,messages:messages(row.id)}
+    const {title,task,questions} = JSON.parse(row.setup)
+    return {title,task,questions,answers:JSON.parse(row.answers),messages:messages(row.id)}
   }
   function roomForStudy() {
     if (db.prepare('SELECT count(*) AS n FROM studies').get().n >= studyLimit) {
@@ -339,7 +363,14 @@ export function createResearch(db, bridge, mode) {
   return {
     async studies(body) {
       parse({},body)
-      return db.prepare('SELECT id FROM studies ORDER BY created DESC,rowid DESC').all().map(r => study(r.id))
+      // Replies are a queue, not read receipts. Only expose this count on the operator list.
+      const replies = db.prepare(`SELECT count(*) AS replies FROM invitations i
+        JOIN threads t ON t.invitation=i.tokenHash
+        JOIN messages m ON m.seq=(SELECT max(seq) FROM messages WHERE thread=t.id)
+        LEFT JOIN message_context c ON c.seq=m.seq
+        WHERE i.study=? AND m.author='participant' AND c.kind IS NULL`)
+      return db.prepare('SELECT id FROM studies ORDER BY created DESC,rowid DESC').all()
+        .map(r => ({...study(r.id),...replies.get(r.id)}))
     },
     async publish(body,example=false) {
       const {setup,requestId} = parse({setup:setupSchema,requestId:secret.optional()},body)
@@ -621,19 +652,23 @@ export function createResearch(db, bridge, mode) {
       })
     },
     async followup(body) {
-      const {id,threadId,text:bodyText} = parse({id:safe,threadId:safe,text:text(2000)},body)
+      const {id,threadId,...message} = parse({id:safe,threadId:safe,text:text(2000),
+        decision:z.enum(['changed','kept']).optional(),question:text(500).optional()},body)
+      if (message.question && !message.decision) invalid()
       const row = db.prepare(`SELECT t.id,t.answers FROM threads t JOIN invitations i ON i.tokenHash=t.invitation
         WHERE i.study=? AND t.id=?`).get(id,threadId)
       if (!row) fail(404,'NOT_FOUND','Conversation not found.')
-      post(row.id,'researcher',bodyText)
+      post(row.id,'researcher',message)
       return thread(row)
     },
     async conversation(body) {
       return conversation(parse({returnKey:secret},body).returnKey)
     },
     async respond(body) {
-      const data = parse({returnKey:secret,text:text(2000)},body)
-      return conversation(data.returnKey,data.text)
+      const {returnKey,...message} = body?.declined === true
+        ? parse({returnKey:secret,declined:z.literal(true),after:z.int().positive()},body)
+        : parse({returnKey:secret,text:text(2000)},body)
+      return conversation(returnKey,message)
     }
   }
 }

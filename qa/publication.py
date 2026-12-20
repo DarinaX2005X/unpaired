@@ -31,8 +31,11 @@ def check_publication(browser, research, *, edit_after_loss):
     button(editor, "Workshop").click()
     editor.get_by_label("Study title").fill(title)
     editor.get_by_label("Participant task").fill(task)
-    editor.locator("#ub-step-2").click()
+    editor.locator("#ub-participants").click()
     editor.locator("#ub-capacity").fill("7")
+    button(editor, "Review reward").click()
+    expect(button(editor, "Publish study")).to_be_enabled()
+    assert not attempts, "Navigating to reward review published the study"
     button(editor, "Publish study").click()
     expect(editor.get_by_role("alert")).to_be_visible(timeout=75000)
     assert replies and replies[0][0] == 200 and replies[0][1]
@@ -40,7 +43,7 @@ def check_publication(browser, research, *, edit_after_loss):
     assert re.fullmatch(r"[A-Za-z0-9_-]{43}", attempts[0]["requestId"])
     before_reload = len(attempts)
     if edit_after_loss:
-        button(editor, "Brief").click()
+        editor.locator("#ub-step-1").click()
         editor.get_by_label("Study title").fill(newer)
 
     drop = False
@@ -67,7 +70,7 @@ def check_publication(browser, research, *, edit_after_loss):
     created = next(s for s in own if s["id"] == study_id)
     assert (created["title"], created["task"], created["capacity"]) == (title, task, 7)
     assert created["questions"] == attempts[0]["setup"]["questions"]
-    expect(editor.get_by_role("heading", name=title, exact=True)).to_have_count(1)
+    expect(editor.get_by_role("link", name=title, exact=True)).to_have_count(1)
     button(editor, "New study").click()
     expect(editor.get_by_label("Study title")).to_have_value(newer if edit_after_loss else "")
     assert len(attempts) == before_reload + 1

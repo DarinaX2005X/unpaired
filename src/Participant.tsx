@@ -1,19 +1,16 @@
-import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Download, Coins, Wallet, RefreshCw, Inbox, Clock3} from 'lucide-react'
-import type {Answers, Env, Message, Pass, Payment, Policy, Session, Setup} from '../shared/types'
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, Download, Coins, Wallet, RefreshCw, Inbox, Clock3, LogOut, MessagesSquare, ShieldCheck} from 'lucide-react'
+import type {Answers, Env, Conversation as Chat, Pass, Payment, Session, Setup} from '../shared/types'
 import {Crest} from './Field'
 import {blind, finish} from '../shared/tickets.mjs'
 import {prepareAnswers,editableDraft} from './submission.mjs'
 import {api, AppError, Button, Notice, Reply, copy, money, when, secret, saveJSON} from './ui'
+import {inbox, saveEntry, removeEntry, type Entry, type Pair, type Offer, type Hold} from './inbox'
 import './participant.css'
 
 type Props = {env:Env;parts:string[]}
-type Offer = Pick<Policy,'title'|'reward'|'claimOpens'|'claimExpires'|'memoTest'|'example'>
-type Pending = {answers:Answers; request:string; state:Awaited<ReturnType<typeof blind>>['state']; publicKey:JsonWebKey; returnKey:string; reward:number; expires:number}
-type Pair = {returnKey:string; ticket:string; reward:number; expires:number}
+type Pending = {title?:string; answers:Answers; request:string; state:Awaited<ReturnType<typeof blind>>['state']; publicKey:JsonWebKey; returnKey:string; reward:number; expires:number}
 type Draft = {draft:Answers;code:string}
-type Hold = {receiptKey:string; address:string; offer:Offer}
-type Chat = {title:string;messages:Message[]}
 
 function errorText(e:unknown) {
   return e instanceof AppError ? e.message : 'Unable to complete this step. Check your connection and try again.'
@@ -111,11 +108,12 @@ function Import({route}:{route:string}){
     try{
       const raw=input.trim()
       const link=raw.startsWith('{') ? JSON.parse(raw)[route] : raw
-      const key=/^[\w-]+$/.test(link) ? link : new URL(link).hash.split('/')[1]
+      // Bare keys have no issuer or role. Only import a complete, same-origin link.
+      const key=new URL(link).hash.split('/')[1]
       if(typeof link!=='string' || !/^[\w-]{1,3000}$/.test(key || '') ||
          (route==='claim' ? !decode(key) : key.length!==43) ||
-         (link!==key && new URL(link).href!==href(location.origin,route,key))) throw Error()
-      location.hash=route+'/'+key
+         new URL(link).href!==href(location.origin,route,key)) throw Error()
+      location.replace('#'+route+'/'+key)
     } catch {setError('Use a '+name[route]+' from this site.')}
   }
   return <div className="up-narrow stack up-sheet up-box"><h1>Open your {name[route]}</h1>
@@ -136,35 +134,155 @@ function Credential({blue,title,children}:{blue?:boolean;title:string;children:R
     {children}
   </section>
 }
-function Success({pair,env,clear}:{pair:Pair;env:Env;clear:()=>void}){
-  const pass=href(env.researchUrl,'pass',pair.returnKey)
-  const ticket=href(env.treasuryUrl,'claim',pair.ticket)
-  const [confirm,setConfirm]=useState(false)
-  const title=useRef<HTMLHeadingElement>(null)
-  useEffect(()=>{window.scrollTo(0,0);title.current?.focus({preventScroll:true})},[])
-  return <div className="up-success stack">
-    <h1 tabIndex={-1} ref={title}>Your passes</h1>
-    <p>Your answers are in. Save each link separately before you close this tab. Anyone with a link can use it.</p>
-    <div className="up-pair">
-      <Credential blue title="Conversation pass">
-        <p>Return for private replies. You can collect your reward without answering.</p>
-        <a className="up-go" href={pass} target="_blank" rel="noopener noreferrer">Open conversation <ArrowUpRight/></a>
-        <Keep url={pass} name="pass"/>
-      </Credential>
-      <Credential title="Reward ticket">
-        <p><b>{money(pair.reward)}</b> {env.mode==='sandbox'?'simulated':'on testnet'} · Claim once by {when(pair.expires)}.</p>
-        <a className="up-go" href={ticket} target="_blank" rel="noopener noreferrer">Open in Treasury <ArrowUpRight/></a>
-        <Keep url={ticket} name="claim"/>
-      </Credential>
-    </div>
-    <Help title="Link safety & recovery">
-      <p>Opening Treasury sends only your signed ticket. Waiting to claim can reduce timing clues.</p>
-      <p>This tab keeps both links for recovery. Save them before closing it. Lost links can’t be reissued.</p>
-      <LinkSafety/>
-      {confirm?<div className="row">Saved both links? <Button tone="danger" onClick={clear}>Forget both links</Button><Button tone="soft" onClick={()=>setConfirm(false)}>Cancel</Button></div>:<button className="link" onClick={()=>setConfirm(true)}>Clear this tab’s recovery copy</button>}
-    </Help>
+
+function useEntries(env:Env){
+  const [items,set]=useState(()=>inbox(env))
+  useEffect(()=>{
+    function sync(){set(inbox(env))}
+    window.addEventListener('storage',sync)
+    window.addEventListener('pageshow',sync)
+    return ()=>{
+      window.removeEventListener('storage',sync)
+      window.removeEventListener('pageshow',sync)
+    }
+  },[env])
+  return {items,refresh:()=>set(inbox(env))}
+}
+
+function PassLinks({pair,env}:{pair:Pair;env:Env}){
+  return <div className="up-pair">
+    <section className="up-blue">
+      <a className="up-go" href={href(env.researchUrl,'pass',pair.returnKey)} target="_blank" rel="noopener noreferrer">
+        <MessagesSquare/>Read the team’s reply <ArrowUpRight/>
+      </a>
+      <p>Reply or leave it here. Your reward stays the same.</p>
+    </section>
+    <section className="up-gold">
+      <a className="up-go" href={href(env.treasuryUrl,'claim',pair.ticket)} target="_blank" rel="noopener noreferrer">
+        <Coins/>Collect my reward <ArrowUpRight/>
+      </a>
+      <p><b>{money(pair.reward)}</b> {env.mode==='sandbox'?'simulated':'on testnet'} · Once by {when(pair.expires)}</p>
+    </section>
   </div>
 }
+
+function Backups({pair,env}:{pair:Pair;env:Env}){
+  return <Help title="Separate backups">
+    <p>Anyone with a copy can use it. Keep these apart, somewhere private.</p>
+    <section>
+      <h3>Conversation pass</h3>
+      <p>Read your answers and send replies. No payment access.</p>
+      <Keep url={href(env.researchUrl,'pass',pair.returnKey)} name="pass"/>
+    </section>
+    <section>
+      <h3>Reward ticket</h3>
+      <p>Collect once in Treasury. After claiming, keep your receipt instead.</p>
+      <Keep url={href(env.treasuryUrl,'claim',pair.ticket)} name="claim"/>
+    </section>
+    <p>Only the ticket travels to Treasury. Waiting to claim can reduce timing clues.</p>
+    <LinkSafety/>
+  </Help>
+}
+
+function Success({pair,env,clear}:{pair:Pair;env:Env;clear:()=>void}){
+  const {items,refresh}=useEntries(env)
+  const saved=items.find(e=>e.kind==='study' && e.pair.returnKey===pair.returnKey && e.pair.ticket===pair.ticket)
+  const [confirm,setConfirm]=useState(false)
+  const [error,setError]=useState('')
+  const title=useRef<HTMLHeadingElement>(null)
+  useEffect(()=>{window.scrollTo(0,0);title.current?.focus({preventScroll:true})},[])
+  return <div className="up-success">
+    <h1 tabIndex={-1} ref={title}>Feedback sent</h1>
+    {pair.title&&<p>{pair.title}</p>}
+    <PassLinks pair={pair} env={env}/>
+    <div className="up-device">
+      {saved?<div role="status"><h2><ShieldCheck/> Saved on this device</h2>
+        <p>Come back from <a href="#inbox">Private inbox</a> in this browser. Clearing site data removes both passes.</p>
+      </div>:<>
+        <h2>Come back later</h2>
+        <p>On your own device, save both passes in this browser. Anyone using it can open them. Otherwise, they stay in this tab only.</p>
+        <Button tone="soft" onClick={()=>{
+          if(!saveEntry(env,{kind:'study',pair,id:secret(),savedAt:Date.now()})){
+            setError('Couldn’t save on this device. Keep separate backups before leaving.')
+            return
+          }
+          setError('')
+          refresh()
+        }}><Inbox/>Save to private inbox</Button>
+      </>}
+      <p>Lost passes can’t be reissued.</p>
+      <Backups pair={pair} env={env}/>
+      {error&&<Notice kind="error">{error}</Notice>}
+      {confirm?<div className="stack">
+        <p>This removes both passes from this tab{saved?' and your private inbox':''}. Keep separate backups first. Exit Treasury separately. Close other tabs and clear your history and downloads.</p>
+        <div className="row"><Button tone="danger" onClick={()=>{
+          if(saved&&!removeEntry(env,saved)){
+            setError('Couldn’t clear your inbox. Clear this site’s data before leaving.')
+            return
+          }
+          try{clear()}catch{setError('Clear this site’s data and close this tab before leaving.')}
+        }}>Forget both links</Button>
+        <Button tone="ghost" onClick={()=>setConfirm(false)}>Cancel</Button></div>
+      </div>:<button className="link" onClick={()=>setConfirm(true)}><LogOut size={16}/>Shared device? Exit</button>}
+    </div>
+  </div>
+}
+
+function clearTabCopies(env:Env,credential:{returnKey:string}|{receiptKey:string}){
+  for(const key of Object.keys(sessionStorage)){
+    if('returnKey' in credential){
+      if(key.startsWith('up.join.'+env.mode+'.') && recall<Pair|Pending>(key)?.returnKey===credential.returnKey){
+        sessionStorage.removeItem(key)
+      }
+    }else if(key.startsWith('up.claim.'+env.mode+'.') && recall<Hold>(key)?.receiptKey===credential.receiptKey){
+      sessionStorage.removeItem(key)
+    }
+  }
+}
+
+function PrivateInbox({env}:{env:Env}){
+  const research=env.role==='research'
+  const {items,refresh}=useEntries(env)
+  const [error,setError]=useState('')
+  function remove(entry:Entry){
+    const warning=entry.kind==='claim'?'You may lose the only way to retry or recover a receipt.':
+      'If you have no backup, you may lose access permanently.'
+    if(!window.confirm('Remove this entry from this browser? '+warning+' Other tabs, files and history are unchanged.'))return
+    try{
+      if(!removeEntry(env,entry))throw Error()
+      clearTabCopies(env,entry.kind==='study'?entry.pair:entry.kind==='claim'?entry.hold:entry)
+      setError('')
+    }catch{
+      setError('Couldn’t remove all copies. Clear site data and close this tab before leaving.')
+    }
+    refresh()
+  }
+  return <div className="up-success stack">
+    <h1>{research?'Private inbox':'My receipts'}</h1>
+    <p>{items.length?'Only saved in this browser. Clearing site data removes your copies.':'No saved items here. Open a backup or return to your original tab.'}</p>
+    {error&&<Notice kind="error">{error}</Notice>}
+    {items.map(entry=><article className="up-device" key={entry.kind==='study'?entry.id:entry.kind==='claim'?entry.hold.receiptKey:entry.receiptKey}>
+      <h2>{entry.kind==='study'?entry.pair.title||'Study':entry.kind==='claim'?entry.hold.offer.title:entry.title}</h2>
+      <p>Saved {when(entry.savedAt)}</p>
+      {entry.kind==='study'?<>
+        <PassLinks env={env} pair={entry.pair}/>
+        <Backups env={env} pair={entry.pair}/>
+      </>:<div className="up-gold">
+        {entry.kind==='claim'?<a href={'#claim/'+entry.raw} className="up-go">Resume claim <ArrowRight/></a>
+          :<a href={'#receipt/'+entry.receiptKey} className="up-go">Open receipt <ArrowRight/></a>}
+      </div>}
+      <button className="link" onClick={()=>remove(entry)}>Remove from this device</button>
+    </article>)}
+    {research?<div className="row">
+      <a className="link" href="#pass">Open a conversation pass</a>
+      <a className="link" href={env.treasuryUrl+'/#inbox'} target="_blank" rel="noopener noreferrer">Tickets & receipts in Treasury <ArrowUpRight size={16}/></a>
+    </div>:<div className="row">
+      <a className="link" href="#claim">Open a reward ticket</a>
+      <a className="link" href="#receipt">Open a saved receipt</a>
+    </div>}
+  </div>
+}
+
 function Join({token,env}:{token:string;env:Env}){
   const key='up.join.'+env.mode+'.'+token
   const [saved,setSaved]=useState(()=>recall<Pending|Pair|Draft>(key))
@@ -184,15 +302,15 @@ function Join({token,env}:{token:string;env:Env}){
       const pub=await importKey(publicKey)
       const ticket=await finish(pub,state,response.reply)
       const encoded=btoa(JSON.stringify({policy:state.policy,ticket})).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-      const pair={ticket:encoded,returnKey,reward,expires}
+      const pair={title:pending.title,ticket:encoded,returnKey,reward,expires}
       protect(key,pair)
       setSaved(pair)
     })
   }
   if(saved && 'ticket' in saved) return <Success pair={saved} env={env} clear={()=>{sessionStorage.removeItem(key);location.replace('#pass')}}/>
   if(saved && 'request' in saved) return <div className="up-narrow stack up-sheet up-box" role="status">
-    <h1>{action.busy?'Preparing your passes…':'Finish your submission'}</h1>
-    <p>{action.busy?'Keep this tab open until you’ve saved both links.':'This tab holds your original request. Retry to recover both passes without sending a second response.'}</p>
+    <h1>{action.busy?'Sending feedback…':'Finish your submission'}</h1>
+    <p>{action.busy?'Keep this tab open while we prepare your reward ticket.':'This tab holds your original request. Retry to recover both passes without sending a second response.'}</p>
     {action.alert}<Button busy={action.busy} onClick={()=>submit(saved)}>Resume submission</Button>
   </div>
   return <Study token={token} env={env} blocked={blocked} draft={saved} start={pending=>{
@@ -213,7 +331,7 @@ function Study({token,env,start,blocked,draft}:{token:string;env:Env;start:(p:Pe
     feedback={<>{action.alert}{blocked&&<Notice kind="error">Allow session storage for recovery before submitting. Nothing was sent.</Notice>}</>}
     finish={answers=>action.act(async()=>{
       const {request,state}=await blind(await importKey(s.publicKey),s.id)
-      start({answers:prepareAnswers(answers),request,state,returnKey:secret(),publicKey:s.publicKey,reward:s.reward,expires:s.claimExpires})
+      start({title:s.title,answers:prepareAnswers(answers),request,state,returnKey:secret(),publicKey:s.publicKey,reward:s.reward,expires:s.claimExpires})
     })}/>
 }
 
@@ -265,7 +383,7 @@ function Questionnaire(props:QuestionnaireProps){
       <Button onClick={()=>go(0)}>Start study <ArrowRight/></Button>
       <Help title="Reward timing & privacy">
         <p>{s.claimOpens>0?'Claims open '+when(s.claimOpens)+'. ':'Claims open immediately. '}Claim by {when(s.claimExpires)}.</p>
-        <p>Your browser hides the ticket number during signing. Timing and small groups can still give clues. Leave out identifying details and consider claiming later.</p>
+        <p>Your browser hides the ticket number during signing. Timing, small groups and network details can still give clues. A shared administrator may see both services. Leave out identifying details and consider claiming later.</p>
       </Help>
     </div>:<form className="up-questions" key={q.id} onSubmit={e=>{
       e.preventDefault()
@@ -297,30 +415,84 @@ function Questionnaire(props:QuestionnaireProps){
     </form>}
   </div>
 }
+
+function Original({chat}:{chat:Chat}){
+  const answered=chat.questions.filter(q=>chat.answers[q.id]?.trim())
+  const first=answered.find(q=>q.type==='text')??answered[0]
+  const answer=first&&chat.answers[first.id]
+  return <aside className="up-original">
+    <h2>{chat.title}</h2>
+    {answer?<div>
+      <p>Your original answer</p>
+      <p className="up-observation up-prose">{answer.length>240?answer.slice(0,240)+'…':answer}</p>
+    </div>:<p>You skipped the optional questions.</p>}
+    <Help title="Task and original answers">
+      <p className="up-prose">{chat.task}</p>
+      {chat.questions.map(q=><div key={q.id}>
+        <b>{q.prompt}</b>
+        <p className="up-prose">{q===first&&answer.length<=240?'Shown above':chat.answers[q.id]?.trim()?chat.answers[q.id]:'Skipped'}</p>
+      </div>)}
+    </Help>
+  </aside>
+}
+
 function Conversation({returnKey,env}:{returnKey:string;env:Env}){
   const query=useRead(()=>api<Chat>('conversation',{returnKey}),()=>true)
   const [text,set]=useState('')
   const action=useAction()
   const chat=query.data
+  const history=useRef<HTMLOListElement>(null)
+  const follow=useRef(true)
+  useLayoutEffect(()=>{
+    const list=history.current
+    if(list&&follow.current)list.scrollTop=list.scrollHeight
+  },[chat?.messages.length])
   if(!chat) return <div className="up-narrow">{query.alert}</div>
-  return <div className="up-layout up-form">
-    <Credential blue title="Conversation pass">
-      <h3>{chat.title}</h3>
-      <p>Anyone with this link can read and reply. Save it privately.</p>
-      <Keep url={href(env.researchUrl,'pass',returnKey)} name="pass"/>
-    </Credential>
-    <section className="up-box up-sheet up-thread">
-      <div className="between"><h1>Private replies</h1><button className="link" onClick={query.refresh}>Refresh</button></div>
+  const last=chat.messages.at(-1)
+  const pending=last?.from==='researcher' && (!last.decision || last.question)
+  function respond(message:{text:string}|{declined:true;after:number}){
+    void action.act(async()=>{
+      const updated=await api<Chat>('respond',{returnKey,...message})
+      follow.current=true
+      query.update(updated)
+      if('text' in message)set('')
+    })
+  }
+  return <div className="up-dialogue">
+    <Original chat={chat}/>
+    <section className="up-box up-thread">
+      <div className="between"><h1>Private replies</h1>
+        <button className="link" onClick={query.refresh}><RefreshCw size={16}/>Refresh</button>
+      </div>
       {query.alert}
-      {!chat.messages.length && <p>No messages yet. Leave a note or return later with your pass.</p>}
-      <ol className="ui-thread" aria-live="polite">{chat.messages.map((m,i)=><li className={'ui-message'+(m.from==='participant'?' ui-sent':'')} key={i}><b>{m.from==='participant'?'You':'Researcher'}</b><p className="up-prose">{m.text}</p></li>)}</ol>
+      {!chat.messages.length && <p>No replies yet. You can add a note or come back later.</p>}
+      <ol ref={history} className="ui-thread" aria-live="polite" onScroll={e=>{
+        const el=e.currentTarget
+        follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<30
+      }}>{chat.messages.map((m,i)=>
+        <li className={'ui-message'+(m.from==='participant'?' ui-sent':'')} key={i}>
+          <b>{m.from==='participant'?'You':m.decision==='changed'?'What the team changed':m.decision==='kept'?'Why the team kept it':'Research team'}</b>
+          <p className="up-prose">{m.text}</p>
+          {m.question&&<p className="up-prose up-followup">{m.question}</p>}
+        </li>)}
+      </ol>
       {action.alert}
-      <Reply heading="Reply to the researcher" label="Message" placeholder="Leave out identifying details" value={text} set={set} busy={action.busy}
-        send={()=>action.act(async()=>{
-          query.update(await api<Chat>('respond',{returnKey,text:text.trim()}))
-          set('')
-        })}/>
-      <Help title="Keep replies private"><LinkSafety/></Help>
+      <Reply heading={pending?'Reply if you like':'Add a clarification'} label="Message" placeholder="Leave out identifying details" value={text} set={set} busy={action.busy}
+        send={()=>respond({text:text.trim()})}/>
+      <div className="between">
+        <p>Your reward is independent of replies.</p>
+        {pending&&<button className="link" disabled={action.busy}
+          onClick={()=>respond({declined:true,after:chat.messages.length})}>Decline question</button>}
+      </div>
+      <Help title="Keep a conversation pass">
+        <p>Anyone with this pass can read your answers and send replies. It can’t collect your reward. Lost passes can’t be replaced.</p>
+        <Keep url={href(env.researchUrl,'pass',returnKey)} name="pass"/>
+        <LinkSafety/>
+      </Help>
+      <div className="between">
+        <a className="link" href="#inbox"><Inbox size={17}/>Private inbox</a>
+        <button className="link" onClick={()=>location.replace('#pass')}><LogOut size={16}/>Leave conversation</button>
+      </div>
     </section>
   </div>
 }
@@ -336,14 +508,18 @@ function decode(raw:string):Pass|null {
 function Claim({raw,env}:{raw:string;env:Env}){
   const pass=decode(raw)
   if(!pass)return <><Notice kind="error">This ticket link is incomplete.</Notice><Import route="claim"/></>
-  return <Redeem pass={pass} env={env}/>
+  return <Redeem pass={pass} env={env} raw={raw}/>
 }
-function Redeem({pass,env}:{pass:Pass;env:Env}){
+function Redeem({pass,env,raw}:{pass:Pass;env:Env;raw:string}){
   const key='up.claim.'+env.mode+'.'+pass.ticket.message
-  const [hold,setHold]=useState(()=>recall<Hold>(key))
+  const [hold,setHold]=useState(()=>{
+    const saved=inbox(env).find(e=>e.kind==='claim'&&e.raw===raw)
+    return saved?.kind==='claim'?saved.hold:recall<Hold>(key)
+  })
+  const [persist,setPersist]=useState(false)
   const [address,set]=useState(hold?.address??'')
   const [review,confirm]=useState(!!hold)
-  const [blocked,block]=useState(false)
+  const [blocked,block]=useState('')
   const [now,time]=useState(Date.now)
   const sandbox=env.mode==='sandbox'
   const {data:s,alert}=useRead(()=>hold?Promise.resolve(hold.offer):api<Offer>('inspect',{pass}))
@@ -353,7 +529,7 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
     const timer=setTimeout(()=>time(Date.now()),Math.min(30000,(now<s.claimOpens?s.claimOpens:s.claimExpires)-now+1))
     return ()=>clearTimeout(timer)
   },[s,now,hold])
-  if(!s) return <div className="up-narrow stack up-sheet up-box"><h1>Reward ticket</h1>{alert}<a className="link" href="#receipt">Open a saved receipt</a></div>
+  if(!s) return <div className="up-narrow stack up-sheet up-box"><h1>Reward ticket</h1>{alert}<a className="link" href="#receipt">Open a saved receipt</a><a className="link" href="#inbox">My receipts</a></div>
   const locked=now<s.claimOpens || now>=s.claimExpires
   return <div className="up-layout up-form">
     <Credential title="Reward ticket">
@@ -372,27 +548,52 @@ function Redeem({pass,env}:{pass:Pass;env:Env}){
           {!sandbox&&<p>Never enter a seed phrase or private key.</p>}
         </>}
         {action.alert}
-        {blocked&&<Notice kind="error">Enable session storage to keep your receipt recoverable. No request was sent.</Notice>}
+        {review&&!hold&&<div className="stack up-choice">
+          <label><input type="checkbox" checked={persist} onChange={e=>setPersist(e.target.checked)}/>Remember this claim on my device</label>
+          <p>{persist?'This browser keeps your address until your receipt opens. Anyone here can resume the claim or open My receipts.':'Keep this tab open until you save your receipt. A used ticket can’t recover a lost receipt.'}</p>
+        </div>}
+        {blocked&&<Notice kind="error">{blocked}</Notice>}
         {review?<div className="row">
           <Button tone="sun" busy={action.busy} onClick={()=>action.act(async()=>{
             const h=hold??{address:address.trim(),receiptKey:secret(),offer:s}
-            if(!protect(key,h)){block(true);return}
-            block(false)
+            if(!protect(key,h)){
+              block('Allow tab storage for recovery. No request was sent.')
+              return
+            }
+            if(!hold&&persist&&!saveEntry(env,{kind:'claim',raw,hold:h,savedAt:Date.now()})){
+              sessionStorage.removeItem(key)
+              block('Couldn’t save on this device. No request was sent. Uncheck the box to continue in this tab only.')
+              return
+            }
+            block('')
             setHold(h)
             try{
               await api('redeem',{pass,address:h.address,receiptKey:h.receiptKey})
               // Keep the exact request for recovery until the receipt itself loads.
               location.replace('#receipt/'+h.receiptKey)
             }catch(e){
-              if(e instanceof AppError && ['BAD_INPUT','INVALID_ADDRESS','RECEIPT_USED','LOCKED','EXPIRED'].includes(e.code)){
+              if(e instanceof AppError && ['BAD_INPUT','INVALID_ADDRESS','RECEIPT_USED','LOCKED','EXPIRED','USED'].includes(e.code)){
+                const failed=inbox(env).find(item=>item.kind==='claim'&&item.hold.receiptKey===h.receiptKey)
+                if(failed) removeEntry(env,failed)
                 setHold(undefined);confirm(false);sessionStorage.removeItem(key);time(Date.now())
               }
               throw e
             }
           })}>{hold?'Resume claim':'Claim '+money(s.reward)} <ArrowRight/></Button>
           {!hold&&<Button tone="ghost" onClick={()=>confirm(false)}>Edit address</Button>}
-        </div>:<Button disabled={!address.trim()||action.busy} onClick={()=>confirm(true)}>Review claim <ArrowRight/></Button>}
+        </div>:<Button tone="sun" disabled={!address.trim()||action.busy} onClick={()=>confirm(true)}>Review claim <ArrowRight/></Button>}
       </>}
+      {!action.busy&&<button className="link" onClick={()=>{
+        if(hold&&!window.confirm('If you leave now without a saved claim, you may lose your receipt. Remove recovery from this tab and this device?'))return
+        try{
+          if(hold){
+            const saved=inbox(env).find(e=>e.kind==='claim'&&e.hold.receiptKey===hold.receiptKey)
+            if(saved&&!removeEntry(env,saved))throw Error()
+            sessionStorage.removeItem(key)
+          }
+          location.replace('#claim')
+        }catch{window.alert('Clear site data and history before leaving this device.')}
+      }}><LogOut size={16}/>Leave Treasury</button>}
     </div>
   </div>
 }
@@ -404,35 +605,50 @@ const labels:Record<Payment['state'],string>={
 function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
   const query=useRead(()=>api<Payment>('receipt',{receiptKey}),payment=>payment.state!=='confirmed')
   const p=query.data
+  const {items,refresh}=useEntries(env)
+  const [failed,setFailed]=useState(false)
+  const saved=items.find(entry=>entry.kind==='receipt'&&entry.receiptKey===receiptKey)
+  function rememberReceipt(title:string){
+    setFailed(!saveEntry(env,{kind:'receipt',receiptKey,title,savedAt:Date.now()}))
+    refresh()
+  }
   useEffect(()=>{
     if(!p) return
-    try {
-      for(const key of Object.keys(sessionStorage)){
-        if(key.startsWith('up.claim.'+env.mode+'.') && recall<Hold>(key)?.receiptKey===receiptKey){
-          sessionStorage.removeItem(key)
-        }
-      }
-    } catch { /* The receipt URL still works without session storage. */ }
+    if(inbox(env).some(e=>e.kind==='claim'&&e.hold.receiptKey===receiptKey))rememberReceipt(p.title)
+    try{clearTabCopies(env,{receiptKey})}catch{ /* The receipt URL still works without session storage. */ }
   },[p?.id])
   const sandbox=env.mode==='sandbox'
   const [phrase,set]=useState('')
-  const [inbox,show]=useState('')
+  const [memoText,show]=useState('')
   const action=useAction()
-  if(!p)return <div className="up-narrow">{query.alert}</div>
+  const exit=<button className="link" onClick={()=>{
+    if(!window.confirm('Remove the receipt from this tab and device? Keep a private backup first. Close all study and payment tabs, then clear your history and downloads.'))return
+    try{
+      const entry=inbox(env).find(e=>e.kind==='claim'?e.hold.receiptKey===receiptKey:e.kind==='receipt'&&e.receiptKey===receiptKey)
+      if(entry&&!removeEntry(env,entry))throw Error()
+      clearTabCopies(env,{receiptKey})
+    }catch{window.alert('Clear site data and close this tab before leaving.')}
+    location.replace('#receipt')
+  }}><LogOut size={16}/>Shared device? Exit</button>
+  if(!p)return <div className="up-narrow stack">{query.alert}{exit}</div>
   const done=p.state==='confirmed'
   return <div className="up-layout up-form">
     <Credential title="Payment receipt">
       <strong className="up-sum">{money(p.amount)}</strong>
       <h3>{p.title}</h3>
       <p>{sandbox?'Simulated funds':'Zcash testnet'} · Keep this link private. Anyone with it can see payment details.</p>
+      {saved?<a href="#inbox" className="link"><Inbox size={16}/>Saved in My receipts</a>:
+        <Button tone="soft" onClick={()=>rememberReceipt(p.title)}>Save receipt on this device</Button>}
+      {failed&&<Notice kind="error">Couldn’t save your receipt. Keep a copy before leaving.</Notice>}
       <Keep url={href(env.treasuryUrl,'receipt',receiptKey)} name="receipt"/>
+      {exit}
     </Credential>
     <div className="stack">
       <section className="up-sheet up-box up-record">
         <div className={'up-state '+(done?'up-paid':'')} role="status">{done?<Check/>:<Clock3/>}<h1>{labels[p.state]}</h1></div>
         {query.alert}
         {p.issue&&<Notice kind="error">{p.issue}</Notice>}
-        {p.state==='queued'&&<p>Your ticket was accepted. Treasury will review your payment. Save the receipt to return later.</p>}
+        {p.state==='queued'&&<p>Your ticket was accepted. Treasury will review your payment. {saved?'Return to My receipts on this device.':'Save the receipt to return later.'}</p>}
         <div className="up-details">
           <p>Destination <code>{p.address}</code></p>
           {p.txid&&<p>{sandbox?'Simulated transaction':'Transaction'} <code>{p.txid}</code></p>}
@@ -445,8 +661,8 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
       </section>
       {done&&p.memoTest&&(p.acknowledged?<Notice kind="success">Phrase confirmed. Thank you for testing the memo.</Notice>:<section className="up-sheet up-box up-phrase">
         <h2>Did you find the memo?</h2>
-        <p>You’ve been paid. You can optionally enter the phrase from your payment memo.</p>
-        {sandbox && (inbox?<div className="up-inbox"><b>Simulated wallet inbox</b><p className="up-prose">{inbox}</p></div>:<Button busy={action.busy} tone="soft" onClick={()=>action.act(async()=>{
+        <p>{sandbox?'Simulation complete.':'Testnet transfer confirmed.'} You can optionally enter the phrase from your payment memo.</p>
+        {sandbox && (memoText?<div className="up-inbox"><b>Simulated wallet inbox</b><p className="up-prose">{memoText}</p></div>:<Button busy={action.busy} tone="soft" onClick={()=>action.act(async()=>{
           const {memo}=await api<{memo:string|null}>('demoWallet',{receiptKey})
           if(!memo)throw new AppError('The simulated memo isn’t available yet. Try again shortly.','WAIT')
           show(memo)
@@ -457,12 +673,16 @@ function Receipt({receiptKey,env}:{receiptKey:string;env:Env}){
           query.update(await api<Payment>('acknowledge',{receiptKey,phrase:phrase.trim()}))
         })}>Confirm phrase</Button>
       </section>)}
-      <Help title="Keep your receipt private"><LinkSafety/></Help>
+      <Help title="Keep your receipt private">
+        <p>Anyone using this browser can open saved receipts. Save a private backup before clearing browser data. Lost receipts can’t be reissued.</p>
+        <LinkSafety/>
+      </Help>
     </div>
   </div>
 }
 export default function Participant({env,parts}:Props){
   const [route,key]=parts
+  if(route==='inbox')return <div className="up-main"><PrivateInbox env={env}/></div>
   const valid=(env.role==='research'?['join','pass']:['claim','receipt']).includes(route)
   return <div className="up-main" key={parts.join('/')}>
     {!valid?<Notice kind="error">Open the original link on the service that issued it.</Notice>

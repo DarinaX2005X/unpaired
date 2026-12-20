@@ -21,11 +21,11 @@ const routes = {
   research: {
     public: {
       enter: ['token'], submit: ['token', 'answers', 'request', 'returnKey'],
-      conversation: ['returnKey'], respond: ['returnKey', 'text'],
+      conversation: ['returnKey'], respond: ['returnKey', 'text?', 'declined?', 'after?'],
     },
     admin: {
       studies: [], publish: ['setup', 'requestId?'], close: ['id'], invite: ['id', 'hashes'],
-      results: ['id'], followup: ['id', 'threadId', 'text'], report: ['id'],
+      results: ['id'], followup: ['id', 'threadId', 'text', 'decision?', 'question?'], report: ['id'],
       saveFinding: ['id', 'finding', 'revision?'], addressFinding: ['id', 'findingId', 'changeNote'],
       checkFinding: ['id', 'findingId', 'roundId', 'outcome', 'count?', 'total?'],
       removeFinding: ['id', 'findingId'], compareRounds: ['id'],

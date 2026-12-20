@@ -2,6 +2,7 @@ import {useMemo, useState} from 'react'
 import {CircleAlert, CircleCheck, Ellipsis, PenLine, Plus, RotateCw, Trash2, Wrench, X, ArrowRight} from 'lucide-react'
 import type {Count, Finding, Metric, Question, Quote, Study, Thread} from '../shared/types'
 import {api, Button, Menu, Modal, Notice} from './ui'
+import {validCount} from './roundEvidence.mjs'
 import './rounds.css'
 
 const quoted = (s:string)=>'“'+s+'”'
@@ -42,7 +43,7 @@ function sources(study:Study,threads:Thread[]):Source[]{
   const written=study.questions.filter(q=>q.type==='text')
   return threads.flatMap(t=>[
     ...written.filter(q=>t.answers[q.id]?.trim()).map(q=>({threadId:t.id,text:t.answers[q.id].trim().slice(0,300).trim(),where:'Response '+t.id.slice(0,6)})),
-    ...t.messages.filter(m=>m.from==='participant').map(m=>({threadId:t.id,text:m.text.trim().slice(0,300).trim(),where:'Reply in response '+t.id.slice(0,6)}))
+    ...t.messages.filter(m=>m.from==='participant'&&!m.declined).map(m=>({threadId:t.id,text:m.text.trim().slice(0,300).trim(),where:'Reply in response '+t.id.slice(0,6)}))
   ]).filter(s=>s.text)
 }
 
@@ -86,12 +87,12 @@ export function FindingEditor({study,threads,finding,quote,close,saved}:{
     if(d.mode==='none') return null
     if(d.mode==='answers') return q&&d.values.length?{questionId:q.id,values:choices.filter(v=>d.values.includes(v))}:undefined
     const count=Number(d.count),total=Number(d.total)
-    return /^\d+$/.test(d.count)&&/^\d+$/.test(d.total)&&total>=1&&count<=total?{count,total}:undefined
+    return validCount(d.count,d.total,study.responses)?{count,total}:undefined
   }
   async function save(){
     const m=metric()
     if(!d.statement.trim()) return setError('Write what you learned in one or two sentences.')
-    if(m===undefined) return setError(d.mode==='answers'?'Choose at least one answer to count.':'Enter how many people, out of how many responses.')
+    if(m===undefined) return setError(d.mode==='answers'?'Choose at least one answer to count.':'Enter a count up to the total. The total can’t exceed this round’s '+study.responses+' responses.')
     setBusy(true);setError('')
     try{
       saved(await api<Finding>('saveFinding',{id:study.id,finding:{id,statement:d.statement.trim(),quotes:d.quotes,metric:m},
@@ -101,57 +102,58 @@ export function FindingEditor({study,threads,finding,quote,close,saved}:{
     finally{setBusy(false)}
   }
   return <Modal title={finding?'Edit finding':'Record a finding'} onClose={()=>!busy&&close()}>
-    <form className="rf-editor stack" onSubmit={e=>{e.preventDefault();void save()}}>
-      <label className="field">What did you learn?
-        <textarea rows={3} maxLength={280} value={d.statement} autoFocus placeholder="Most people read the switch as hiding their balance on screen."
-          onChange={e=>edit({statement:e.target.value})}/>
-      </label>
-      <fieldset className="rf-count">
-        <legend>How many people</legend>
-        <div className="ui-toggle" role="group" aria-label="How to count">
-          {counted.length>0&&<button type="button" aria-pressed={d.mode==='answers'} onClick={()=>edit({mode:'answers'})}>From answers</button>}
-          <button type="button" aria-pressed={d.mode==='hand'} onClick={()=>edit({mode:'hand'})}>By hand</button>
-          <button type="button" aria-pressed={d.mode==='none'} onClick={()=>edit({mode:'none'})}>No count</button>
-        </div>
-        {d.mode==='answers'&&q&&<>
-          <label className="field">Question
-            <select value={q.id} onChange={e=>edit({questionId:e.target.value,values:[]})}>
-              {counted.map(x=><option key={x.id} value={x.id}>{x.prompt}</option>)}
-            </select>
-          </label>
-          <div className="rf-values" role="group" aria-label="Answers to count">{choices.map(v=>
-            <label key={v} className="row"><input type="checkbox" checked={d.values.includes(v)}
-              onChange={e=>edit({values:e.target.checked?[...d.values,v]:d.values.filter(x=>x!==v)})}/>{q.type==='rating'?'Rated '+v:v}</label>)}
+    <form className="rf-editor" onSubmit={e=>{e.preventDefault();void save()}}>
+      <div className="rf-scroll stack">
+        <label className="field"><span>What did you learn? <span className="rf-source">Round {study.round.ordinal}</span></span>
+          <textarea rows={2} maxLength={280} value={d.statement} autoFocus placeholder="Describe what you noticed…"
+            onChange={e=>edit({statement:e.target.value})}/>
+        </label>
+        <fieldset className="rf-count">
+          <legend>How many people</legend>
+          <div className="ui-toggle" role="group" aria-label="How to count">
+            {counted.length>0&&<button type="button" aria-pressed={d.mode==='answers'} onClick={()=>edit({mode:'answers'})}>From answers</button>}
+            <button type="button" aria-pressed={d.mode==='hand'} onClick={()=>edit({mode:'hand'})}>By hand</button>
+            <button type="button" aria-pressed={d.mode==='none'} onClick={()=>edit({mode:'none'})}>No count</button>
           </div>
-          {live&&<p className="rf-live" role="status">{live.total?<><b>{live.count} of {live.total}</b> people who answered</>:'Nobody has answered this question yet.'}</p>}
-        </>}
-        {d.mode==='hand'&&<div className="row rf-hand">
-          <input aria-label="People" inputMode="numeric" maxLength={3} value={d.count} onChange={e=>edit({count:e.target.value.replace(/\D/g,'')})}/>
-          <span>of</span>
-          <input aria-label="Responses" inputMode="numeric" maxLength={3} value={d.total} onChange={e=>edit({total:e.target.value.replace(/\D/g,'')})}/>
-          <span>responses</span>
-        </div>}
-        {d.mode==='none'&&<p className="muted">Use this for something one person said that is worth keeping.</p>}
-      </fieldset>
-      <fieldset className="rf-quotes">
-        <legend>In their words</legend>
-        {d.quotes.map(x=><div key={x.threadId+x.text} className="rf-quote">
-          <blockquote>{x.text}</blockquote>
-          <Button tone="ghost" className="ui-round" aria-label="Remove quote" onClick={()=>edit({quotes:d.quotes.filter(y=>y!==x)})}><X/></Button>
-        </div>)}
-        {d.quotes.length<5&&(pool.length?(picking?<div className="rf-pick stack">
-          {pool.length>6&&<input type="search" aria-label="Find words to quote" placeholder="Find words to quote" value={search} onChange={e=>setSearch(e.target.value)}/>}
-          <div className="rf-pool">{shown.map(s=><button type="button" key={s.threadId+s.text} onClick={()=>{edit({quotes:[...d.quotes,{threadId:s.threadId,text:s.text}]});setPicking(false);setSearch('')}}>
-            <span>{s.text}</span><small>{s.where}</small></button>)}
-            {!shown.length&&<p className="muted">Nothing else to quote.</p>}
-          </div>
-        </div>:<button type="button" className="link" onClick={()=>setPicking(true)}><Plus/>Quote a participant</button>):
-          <p className="muted">Quotes come from written answers and replies. This study has none yet.</p>)}
-      </fieldset>
-      <p className="muted">Findings stay in Research Studio and are never shared with the payment side.</p>
+          {d.mode==='answers'&&q&&<>
+            <label className="field">Question
+              <select value={q.id} onChange={e=>edit({questionId:e.target.value,values:[]})}>
+                {counted.map(x=><option key={x.id} value={x.id}>{x.prompt}</option>)}
+              </select>
+            </label>
+            <div className={'rf-values'+(q.type==='rating'?' rf-ratings':'')} role="group" aria-label="Answers to count">{choices.map(v=>
+              <label key={v}><input type="checkbox" checked={d.values.includes(v)}
+                onChange={e=>edit({values:e.target.checked?[...d.values,v]:d.values.filter(x=>x!==v)})}/>{q.type==='rating'?<span><span className="screen-reader">Rated </span>{v}</span>:v}</label>)}
+            </div>
+            {live&&<p className="rf-live" role="status">{live.total?<><b>{live.count} of {live.total}</b> people who answered</>:'Nobody has answered this question yet.'}</p>}
+          </>}
+          {d.mode==='hand'&&<div className="row rf-hand">
+            <input aria-label="People" inputMode="numeric" maxLength={3} value={d.count} onChange={e=>edit({count:e.target.value.replace(/\D/g,'')})}/>
+            <span>of</span>
+            <input aria-label="Responses" inputMode="numeric" maxLength={3} value={d.total} onChange={e=>edit({total:e.target.value.replace(/\D/g,'')})}/>
+            <span>responses</span>
+          </div>}
+          {d.mode==='none'&&<p className="muted">Use this for something one person said that is worth keeping.</p>}
+        </fieldset>
+        <fieldset className="rf-quotes">
+          <legend>In their words</legend>
+          {d.quotes.map(x=><div key={x.threadId+x.text} className="rf-quote">
+            <blockquote>{x.text}</blockquote>
+            <Button tone="ghost" className="ui-round" aria-label="Remove quote" onClick={()=>edit({quotes:d.quotes.filter(y=>y!==x)})}><X/></Button>
+          </div>)}
+          {d.quotes.length<5&&(pool.length?(picking?<div className="rf-pick stack">
+            {pool.length>6&&<input type="search" aria-label="Find words to quote" placeholder="Find words to quote" value={search} onChange={e=>setSearch(e.target.value)}/>}
+            <div className="rf-pool">{shown.map(s=><button type="button" key={s.threadId+s.text} onClick={()=>{edit({quotes:[...d.quotes,{threadId:s.threadId,text:s.text}]});setPicking(false);setSearch('')}}>
+              <span>{s.text}</span><small>{s.where}</small></button>)}
+              {!shown.length&&<p className="muted">Nothing else to quote.</p>}
+            </div>
+          </div>:<button type="button" className="link" onClick={()=>setPicking(true)}><Plus/>Quote a participant</button>):
+            <p className="muted">Quotes come from written answers and replies. This study has none yet.</p>)}
+        </fieldset>
+      </div>
       {error&&<Notice kind="error">{error}</Notice>}
-      <div className="row"><Button type="submit" busy={busy}>{finding?'Save finding':'Record finding'}</Button>
-        <Button tone="soft" disabled={busy} onClick={close}>Cancel</Button></div>
+      <div className="row rf-save"><Button type="submit" busy={busy}>{finding?'Save finding':'Record finding'}</Button>
+        <Button tone="soft" disabled={busy} onClick={close}>Cancel</Button><small>Private to Research</small></div>
     </form>
   </Modal>
 }
@@ -183,10 +185,17 @@ export function Status({finding,study}:{finding:Finding;study:Pick<Study,'round'
   const c=finding.check
   const where=c&&(c.roundId===study.round.nextId?'the next round':'a later round')
   const counted=c&&c.total!==null?': '+c.count+' of '+c.total:''
-  if(finding.status==='verified') return <p className="rf-status rf-fixed"><CircleCheck aria-hidden/>Fixed in {where}{counted}</p>
-  if(finding.status==='persists') return <p className="rf-status rf-persists"><CircleAlert aria-hidden/>Still happening in {where}{counted}</p>
+  if(finding.status==='verified') return <p className="rf-status rf-fixed"><CircleCheck aria-hidden/>Team marked resolved in {where}{counted}</p>
+  if(finding.status==='persists') return <p className="rf-status rf-persists"><CircleAlert aria-hidden/>Team reported this again in {where}{counted}</p>
   if(finding.status==='addressed') return <p className="rf-status"><Wrench aria-hidden/><span><b>Changed.</b> {finding.changeNote}</span></p>
   return null
+}
+
+export function Citation({id,quote}:{id:string;quote:Quote}){
+  return <div className="rf-citation">
+    <blockquote>{quote.text}</blockquote>
+    <a href={'#study/'+id+'/responses/'+quote.threadId}>Read thread <ArrowRight size={15}/></a>
+  </div>
 }
 
 type Open = {kind:'edit';finding?:Finding;quote?:Quote}|{kind:'change';finding:Finding}
@@ -214,15 +223,13 @@ export function Findings({study,findings,dialogs,removed}:{
   const again=<a className={'ui-btn '+(addressed&&!next?'ui-ink':'ui-soft')} href={'#new/'+study.id+'/round'}><RotateCw/>Run again after a change</a>
   return <section className="rf-findings" aria-labelledby="rf-title">
     <div className="between rf-head">
-      <h2 id="rf-title">Findings</h2>
+      <h2 id="rf-title">{findings.length?'Findings':'Study results'}</h2>
       <div className="row">
         {findings.length>0&&!next&&again}
         <Button tone="soft" disabled={!study.responses||findings.length>=20} onClick={()=>dialogs.record()}><Plus/>Record a finding</Button>
       </div>
     </div>
     {error&&<Notice kind="error">{error}</Notice>}
-    {!findings.length&&<p className="rf-empty">{study.responses?'Write down what the answers show, with how many people it affects and a participant’s own words. When the team changes something, run the study again and check whether it worked.':
-      'When responses arrive, write down what they show here. Findings stay in Research Studio.'}</p>}
     {findings.length>0&&<div className="rf-list">{findings.map(f=><article key={f.id} className="rf-card">
       <div className="rf-main">
         <h3>{f.statement}</h3>
@@ -231,9 +238,9 @@ export function Findings({study,findings,dialogs,removed}:{
           <Units value={f.measure}/>
           <small>{describe(f.metric,study.questions)}</small>
         </div>}
-        {f.quotes.length>0&&<div className="rf-said">{f.quotes.slice(0,2).map(q=><blockquote key={q.threadId+q.text}>{q.text}</blockquote>)}
+        {f.quotes.length>0&&<div className="rf-said">{f.quotes.slice(0,2).map(q=><Citation key={q.threadId+q.text} id={study.id} quote={q}/>)}
           {f.quotes.length>2&&<details><summary>{f.quotes.length-2} more {f.quotes.length===3?'quote':'quotes'}</summary>
-            {f.quotes.slice(2).map(q=><blockquote key={q.threadId+q.text}>{q.text}</blockquote>)}</details>}
+            {f.quotes.slice(2).map(q=><Citation key={q.threadId+q.text} id={study.id} quote={q}/>)}</details>}
         </div>}
         <Status finding={f} study={study}/>
       </div>
@@ -255,4 +262,3 @@ export function Findings({study,findings,dialogs,removed}:{
     </Modal>}
   </section>
 }
-

@@ -20,6 +20,7 @@ export type Stats = {claimed:number;submitted:number;confirmed:number;acknowledg
 export type Study = Omit<Setup,'round'> & {
  id:string; status:'open'|'closed'; example:boolean; created:number
  responses:number; invited:number; stats:Stats; round:Round
+ replies?:number // Studies list only. Threads ending with a participant reply, excluding declines.
 }
 export type Count = {count:number; total:number}
 export type Metric = {questionId:string; values:string[]} | Count
@@ -38,7 +39,11 @@ export type RoundCompare = {
  findings:(Finding & {before:Count|null; after:Count|null})[]
  later:Finding[]
 }
-export type Message = {from:'participant'|'researcher';text:string}
+export type Message = {
+ from:'participant'|'researcher'; text:string
+ decision?:'changed'|'kept'; question?:string; declined?:true
+}
+export type Conversation = Pick<Setup,'title'|'task'|'questions'> & {answers:Answers;messages:Message[]}
 export type Thread = {id:string;answers:Answers;messages:Message[]}
 export type Session = Setup & {id:string;publicKey:JsonWebKey;example:boolean}
 export type Pass = {policy:string;ticket:{message:string;signature:string}}

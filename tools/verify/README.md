@@ -41,9 +41,9 @@ Every suite ends with one of four statuses and a one-line reason. `PASS` means t
 
 The live chain check is not part of this command, because it contacts a public server. The summary prints it as a separate command: `node tools/verify/chain.mjs --online`.
 
-### Sample output
+### Historical sample output
 
-This is a real default run on one Windows laptop. Durations and test counts will differ on another machine and as the project changes.
+This Windows run predates the two-round experiment. The current steps and assertions are described [below](#verification-experiment). Durations and counts change across revisions.
 
 ```
 Unpaired local verification (no wallet, credentials, external service or real funds)
@@ -131,17 +131,19 @@ Each child process gets a fresh temporary folder through `TEMP`, `TMP` and `TMPD
 
 ## Verification experiment
 
-This script runs one complete study against the real Unpaired server and checks that the Research and Treasury sides stay apart. It uses synthetic data only and leaves the rest of the checkout alone.
+This script runs two linked rounds against the real Unpaired server and checks which information crosses between Research and Treasury. All participants and funds are synthetic.
+
+The sandbox grants local operator access. Run `node --test test/roles.test.mjs` to check authorization separately. That suite exercises the testnet HTTP access controls on loopback with a stand-in wallet. It checks each operator endpoint with the correct credential, the other role’s credential and missing or malformed credentials.
 
 ### Run it
 
-From the repository root, after `npm install`:
+From the repository root, after `npm ci`:
 
 ```
 node tools/verify/experiment.mjs
 ```
 
-It needs Node 22.15 or newer and no network access beyond loopback. A run takes about 20 seconds, most of it the server creating its signed sandbox examples on startup.
+It needs Node 22.15 or newer and no network access beyond loopback. A run takes about half a minute, most of it the server creating its signed sandbox examples on startup.
 
 ### What it does
 
@@ -151,12 +153,13 @@ The script creates a temporary data folder, starts `server/start.mjs` in sandbox
 2. Two participants answer. One is very negative, the other positive. Each browser blinds a reward ticket with the same RFC 9474 library the app uses (`shared/tickets.mjs`), gets it signed during submission and unblinds it locally. Each also keeps a separate random conversation pass.
 3. Reusing an invitation is refused, both on entry and on a second submission with new answers or a new ticket request. An exact retry after a crash returns the same signature instead of a new one.
 4. The researcher asks the negative participant a follow-up question, which that participant reads and answers with their conversation pass. The other participant sends an unprompted message. Neither can see the other's conversation, and the invitation code does not open a conversation.
-5. Enrollment closes, and both tickets still inspect as valid.
-6. The tickets are redeemed at the Treasury in reverse order of submission, each to a fresh sandbox wallet with a fresh receipt key. Redeeming a ticket a second time is refused.
-7. The Treasury approves and confirms both payments. The script checks that there are exactly two payouts of the fixed amount and that the sandbox wallet balance dropped by exactly two rewards.
-8. It audits the Research export (`report`) and the Treasury export (`finance`). Each must contain the expected fields and values, and none of the other side's values. The Research side is checked for ticket messages, signatures and serials, receipt keys, wallet destinations (full and masked), payment ids and transaction ids. The Treasury side is checked for answers, invitation codes and their hashes, conversation passes and their hashes, thread ids, follow-up messages, blinded requests and blind signatures. Field names are checked too, so a new `amount` field on a response or a `returnKey` field on a payment would fail.
-9. To show the audit is not blind, it adds a leak to deep copies of both exports (an answer marker, a conversation pass field, a wallet destination inside feedback, a per-response amount) and requires the audit to reject every one. The real exports and the app are never changed.
-10. Finally it scans the temporary database files the same way, so that the Research store holds nothing from the Treasury and the Treasury and wallet stores hold nothing from Research.
+5. The researcher saves a finding with a quote from the original answer and a count of participants who chose an incorrect option. The Research workspace retains the source thread. The export includes the quoted words without the thread ID.
+6. The team sends a change and an optional question. The participant sees the original answer alongside the clarification and change, declines the question and retries the decline. Enrollment closes and both tickets remain valid.
+7. Both participants redeem tickets in reverse order of submission, each with a fresh sandbox destination and receipt key. Repeated claims fail while exact retries return the original payment. The Treasury approves and confirms exactly two payments, and the wallet balance drops by two rewards. A conversation pass cannot access a receipt or stand in for a reward ticket. A receipt key cannot read the conversation.
+8. A second round tests the revised wording. The server refuses to check a counted finding with no later answers. A fresh participant submits and keeps a valid ticket unclaimed. The researcher records a judgment and checks the comparison. One of two selected the incorrect option in round one and zero of one did in round two. These are different groups, with no evidence of individual learning.
+9. The script checks both rounds’ `report` and `finance` exports against exact expected objects, including nested metrics, the later check, study terms, aggregates, masked addresses and payments. It scans for misplaced values in both exports, operator views, comparison data and receipts. Sensitive values include answers, invitation codes, thread identifiers, messages, finding text, round notes, blind requests and replies, ticket serials, receipt keys, destinations, transaction IDs and hashes.
+10. It plants 14 deliberate mistakes in deep copies, including extra fields on the metric, measure, check and round, a source thread ID in a quote, a destination in a finding and an optional question in a payment. Each must trip the intended detector. The original exports must still pass.
+11. It checks the temporary SQLite files for the same misplaced values.
 
 The script then stops only the server it started and deletes only its own temporary folder, also when a step fails.
 
@@ -166,12 +169,12 @@ Each step prints `PASS` or `FAIL` with its name and duration. The last line is a
 
 ```
 Unpaired verification experiment (sandbox, synthetic data)
-PASS  start sandbox server on fresh loopback ports  (ports avoid 4321 and 4322)  17605 ms
-PASS  two separate origins with separate roles  147 ms
+PASS  start sandbox server on fresh loopback ports  (ports avoid 4321 and 4322)  25078 ms
+PASS  two separate origins with separate roles  115 ms
 ...
-PASS  auditor rejects tainted in-memory copies  (4 of 4 caught)  1 ms
-PASS  stored files keep the roles apart  71 ms
-PASSED  17 passed, 0 failed in 20.8 s
+PASS  auditor rejects tainted in-memory copies  (14 of 14 caught)  5 ms
+PASS  stored files keep the roles apart  100 ms
+PASSED  22 passed, 0 failed in 34.0 s
 ```
 
 The output never shows invitation links, answers, tokens, wallet destinations or which payment belongs to which participant. Failure messages name the check and the HTTP status, and any secret value is replaced with `[redacted]`.

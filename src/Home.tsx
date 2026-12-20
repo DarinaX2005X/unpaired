@@ -190,8 +190,8 @@ const questions:[string,ReactNode][] = [
   ['Do I need a wallet to take part?','You can take part without connecting a wallet. Sandbox rewards go to a simulated wallet. To claim on Zcash testnet, you’ll need a shielded testnet address. Test coins (TAZ) have no monetary value.'],
   ['What if I can’t finish the task?','Tell the researcher where you stopped, answer the required questions and submit your feedback. Everyone who submits gets the same reward, whatever they said. Replying to later messages is optional.'],
   ['Can I collect the reward later?','Yes, during the claim window for your study. Keep your reward ticket until you claim, then save the separate receipt to check the payment. Treasury still needs to approve your claim.'],
-  ['Could someone connect my answers to me?','Yes. A named invitation, details in your replies, a small group or the time of a claim can give you away. Your device and the host running both services can also connect the records. Researchers can reduce the risk by shuffling invitations and opening claims together.'],
-  ['What if I lose a pass?','If the tab where you submitted is still open, save that pass again. Once the tab is closed, there’s no account to recover it from. Anyone holding a pass link can use it, so keep each one private.'],
+  ['Could someone connect my answers to me?','Yes. A named invitation, details in your replies, a small group or the time of a claim can give you away. A shared device, network logs or the administrator running both services could also connect the records. Researchers can reduce the risk by shuffling invitations and opening claims together.'],
+  ['What if I lose a pass?','Check the private inbox in the browser you used, or open your saved file. Clearing browser data can erase your only copy. There’s no account reset. Anyone with a conversation pass can read your original answers and reply. Anyone with an unclaimed ticket can use it.'],
   ['Do I have to find a memo in my wallet?','No. Some studies offer an extra exercise after payment. You can look for a phrase in the wallet memo and enter it on your receipt. The researcher sees a count of matches. Skipping the exercise doesn’t change the reward.'],
 ]
 const reading = [
@@ -213,13 +213,13 @@ export default function Home({env}:{env:Env,parts:string[]}){
       <div className="ld-centerpiece">
         <div className="ld-copy">
           <h1><span>Run private studies</span> <span>Keep the conversation going</span></h1>
-          <p>Invite participants, collect feedback and ask follow-up questions without collecting names or emails. Pay people for their time through Zcash, keeping wallet addresses out of your research.</p>
+          <p>Run paid studies with your own audience. Ask what someone meant, show them what changed and try it with a fresh group. Wallet addresses stay out of your research.</p>
           <div className="ld-actions">
             <a className="ld-btn ld-lg ld-ink" href={studio}>{studioLabel}</a>
             {sandbox?<a className="ld-btn ld-lg" href="#try">Try as a participant</a>
-              :<a className="ld-btn ld-lg" href="#pass">Return with a pass</a>}
+              :<a className="ld-btn ld-lg" href="#inbox">Private inbox</a>}
           </div>
-          {sandbox&&<a className="ld-plain ld-return" href="#pass">I have a conversation pass</a>}
+          {sandbox&&<a className="ld-plain ld-return" href="#inbox">Open my private inbox</a>}
         </div>
         <div className="ld-objects"><Ticket/><Ticket gold/></div>
       </div>
@@ -232,7 +232,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
           <div className="ld-narrative">
             <h2>What is Unpaired?</h2>
             <p className="ld-lead">Unpaired is a workspace for research where people answer more honestly when their names stay out of it. You invite participants, collect their feedback, ask follow-up questions and pay them for their time without collecting names or emails.</p>
-            <p>Picture a café testing a new lunch menu. Regulars are polite in person, but one anonymous answer says the food takes too long to arrive. The owner can still ask that person what “too long” meant, and the reply comes back without a name attached.</p>
+            <p>Picture a café testing a new lunch menu. Regulars are polite in person, but one participant says the food takes too long to arrive. The owner can still ask that person what “too long” meant, and the reply comes back without a name attached.</p>
             <p>Product teams, UX researchers, universities, communities and event organizers run the same kind of study. Everyone who submits gets the same reward, whatever they said.</p>
           </div>
           <Plate art="cafe" className="ld-cafe"/>
@@ -247,7 +247,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
             <div className="ld-narrative">
               <h3>Research Studio</h3>
               <p>Write your questions, set the reward and send each participant a single-use invitation as a link or QR code.</p>
-              <p>Read the answers and ask about anything unclear in a private thread. After you change something, compare the next round with the last one to see whether it helped. Reports export without any payment details.</p>
+              <p>Read the answers and ask about anything unclear in a private thread. After you change something, compare the next round with the last one to see whether it helped. Download a counts-only summary or keep a private report with the original answers.</p>
               <a className="ld-btn ld-ink" href={studio}>{studioLabel}</a>
             </div>
             <Plate art="studio"/>
@@ -258,11 +258,11 @@ export default function Home({env}:{env:Env,parts:string[]}){
             <Plate art="participant"/>
             <div className="ld-narrative">
               <h3>Participant</h3>
-              <p>Open the invitation on a phone without an account, an email address or a social login. After you submit, save two separate files. The conversation pass lets you read and answer the researcher’s questions, and the reward ticket lets you claim payment.</p>
+              <p>Open the invitation on a phone without an account, an email address or a social login. Keep a private inbox on your own device or take separate recovery files with you. Your conversation pass opens your answers and the team’s reply. Only the reward ticket can start a claim.</p>
               <p>You can claim first, come back to the conversation later or never reply at all. The reward stays the same.</p>
               <div className="ld-links">
                 {sandbox&&<a className="ld-plain" href="#try">Try as a participant <Icon name="next" size={19}/></a>}
-                <a className="ld-plain" href="#pass">Return with a pass <Icon name="next" size={19}/></a>
+                <a className="ld-plain" href="#inbox">Private inbox <Icon name="next" size={19}/></a>
               </div>
             </div>
           </article>
@@ -288,8 +288,8 @@ export default function Home({env}:{env:Env,parts:string[]}){
             <p className="ld-lead">The network can check that a fully shielded payment follows the rules. A zero-knowledge proof lets it do this without showing the public either address or the amount.</p>
             <p>Encryption protects the memo. The transaction itself, its timing and the network fee remain public.</p>
             <h3>How the reward ticket works</h3>
-            <p>Answers never go on the blockchain. Before Research Studio signs your reward ticket, your browser hides its random number, so the signature can’t later be matched to your answers. Treasury checks that blind signature and accepts each ticket only once.</p>
-            <p>Unpaired pays on Zcash testnet, where coins have no monetary value. Payments still need approval and network confirmation.</p>
+            <p>Answers never go on the blockchain. Before Research Studio signs your reward ticket, your browser hides its random number, so the ticket number doesn’t appear beside your answers. Treasury checks that blind signature and accepts each ticket only once.</p>
+            <p>{sandbox?'This sandbox simulates rewards. No funds move.':'Unpaired uses Zcash testnet. Test coins have no monetary value.'} Payments need Treasury approval and confirmation.</p>
             <TestEvidence/>
           </div>
         </div>
@@ -309,7 +309,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
         <div className="ld-spread">
           <div>
             <h2>Plan your next study</h2>
-            <p>Choose what you want to learn and decide what everyone will earn before you send the first invitation.</p>
+            <p>Choose what you want to learn and set the same test reward for everyone before you send the first invitation.</p>
           </div>
           <a className="ld-btn ld-lg ld-ink" href={studio}>{studioLabel}</a>
         </div>
@@ -327,7 +327,7 @@ export default function Home({env}:{env:Env,parts:string[]}){
         <nav aria-label="Workspaces"><h3>Open a workspace</h3>
           <a href={studio}>Research Studio</a>
           {sandbox&&<a href="#try">Try as a participant</a>}
-          <a href="#pass">Return with a pass</a>
+          <a href="#inbox">Private inbox</a>
           <a href={treasury} {...outside}>Private Treasury <Icon name="external" size={15}/><span className="ld-sr">, opens a new tab</span></a>
         </nav>
         <nav aria-label="Further reading"><h3>Further reading</h3>

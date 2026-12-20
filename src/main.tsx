@@ -1,7 +1,7 @@
 import './base.css'
 import {useEffect, useRef, useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowUpRight, ArrowRight} from 'lucide-react'
+import {ArrowUpRight, ArrowRight, Inbox, Library, Wallet} from 'lucide-react'
 import type {Env} from '../shared/types'
 import {api, Button, Intro, Logo, Notice, sessionName} from './ui'
 import Studio, {forgetPrivateLinks, hasPrivateLinks} from './Studio'
@@ -76,7 +76,7 @@ function Shell(){
   const sandbox=env.mode==='sandbox'
   const parts=(hash.slice(1)||(research?'home':'treasury')).split('/')
   const page=parts[0]
-  const participant=['join','pass','claim','receipt'].includes(page)
+  const participant=['join','pass','claim','receipt','inbox'].includes(page)
   const home=research&&page==='home'
   const studio=research&&['studio','study','new','compare','rounds','admin'].includes(page)
   const treasury=!research&&['treasury','admin'].includes(page)
@@ -100,13 +100,12 @@ function Shell(){
       {participant?<Logo/>:research?<a href="#home" className="ui-brand"><Logo/></a>:
         <a href={env.researchUrl+'/#home'} target="_blank" rel="noopener noreferrer" className="ui-brand"><Logo/></a>}
       {!participant&&<nav aria-label="Workspaces" className="ui-nav">
-        {research?<a href="#studio" aria-current={studio?'page':undefined}>Studio</a>:
+        {research?<a href="#studio" aria-current={studio?'page':undefined}><Library aria-hidden/>Studio</a>:
           <a href={env.researchUrl+'/#studio'} target="_blank" rel="noopener noreferrer">Studio <ArrowUpRight/></a>}
-        {!research?<a href="#treasury" aria-current={treasury?'page':undefined}>Treasury</a>:
+        {!research?<a href="#treasury" aria-current={treasury?'page':undefined}><Wallet aria-hidden/>Treasury</a>:
           <a href={env.treasuryUrl+'/#treasury'} target="_blank" rel="noopener noreferrer">Treasury <ArrowUpRight/></a>}
-        {sandbox?(research?<a className="ui-sample" href="#try">Try a study</a>:
-          <a className="ui-sample" href={env.researchUrl+'/#try'} target="_blank" rel="noopener noreferrer">Try a study <ArrowUpRight/></a>):
-          env.admin?<button onClick={logout}>Sign out</button>:!login&&<a href="#admin">Sign in</a>}
+        <a href="#inbox"><Inbox aria-hidden/>{research?'Private inbox':'My receipts'}</a>
+        {!sandbox&&env.admin&&<button onClick={logout}>Sign out</button>}
       </nav>||<span/>}
       <div className={'ui-mode ui-mode-'+env.mode}>{sandbox?<><b>Sandbox</b><span>Simulated rewards</span></>:<><b>Zcash testnet</b><span>No real funds</span></>}</div>
     </div></header>

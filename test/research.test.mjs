@@ -135,6 +135,52 @@ test('two responses, reverse ticket verification, private threads and replay aft
   assert.ok(!JSON.stringify(report).includes(threadId))
 })
 
+test('decisions and optional questions stay with one observation, even across declines and retries', async t => {
+  const {r} = fixture(t)
+  const {id} = await r.publish({setup},true)
+  const returnKey = secret(), other = secret()
+  const answers = {score:'1',found:'No',note:'I looked under Transfers.'}
+  const [threadId] = await r._exampleResponses(id,[
+    {returnKey,answers}, {returnKey:other,answers:{score:'5',found:'Yes'}}
+  ])
+  const initial = {title:setup.title,task:setup.task,questions:setup.questions,answers,messages:[]}
+  assert.deepEqual(await r.conversation({returnKey}),initial)
+  const report = await r.report({id})
+  const count = async () => (await r.studies({}))[0].replies
+  const update = {id,threadId,text:'Transfers still shows outgoing payments only.'}
+  for (const fields of [{question:'Where?'},{decision:'fixed'},{decision:'kept',question:' '},
+      {decision:'changed',question:'x'.repeat(501)},{decision:'kept',address:'no'}]) {
+    await assert.rejects(r.followup({...update,...fields}),{code:'BAD_INPUT'})
+  }
+  const decline = after => r.respond({returnKey,declined:true,after})
+  await r.followup({...update,decision:'kept'})
+  await assert.rejects(decline(1),{code:'THREAD_CHANGED'}) // No question.
+  const ask = {...update,decision:'kept',question:'What did you expect there?'}
+  await r.followup(ask)
+  await r.followup(ask)
+  const revised = await r.followup({...ask,question:'Would you look here for incoming payments?'})
+  assert.equal(revised.messages.length,3)
+  assert.deepEqual(revised.messages[0],{from:'researcher',text:update.text,decision:'kept'})
+  await assert.rejects(decline(2),{code:'THREAD_CHANGED'}) // A newer question arrived.
+  const skipped = await decline(3)
+  assert.deepEqual(await decline(3),skipped)
+  // The server supplied the decline text. It is not a participant quotation.
+  await assert.rejects(r.saveFinding({id,finding:{id:'made-up',statement:'Not their words',metric:null,
+    quotes:[{threadId,text:skipped.messages.at(-1).text}]}}),{code:'QUOTE'})
+  assert.equal(await count(),0)
+  const next = await r.followup({id,threadId,text:'Can we send the next version?'})
+  assert.deepEqual((await decline(3)).messages,next.messages) // Replay cannot skip a new question.
+  const correction = await r.respond({returnKey,text:'I meant the search inside Transfers.'})
+  assert.equal(await count(),1)
+  assert.deepEqual(correction.answers,answers)
+  const thread = (await r.results({id})).threads.find(t => t.id === threadId)
+  assert.deepEqual(thread,{id:threadId,answers,messages:correction.messages})
+  assert.deepEqual(await r.conversation({returnKey:other}),{...initial,answers:{score:'5',found:'Yes'}})
+  assert.deepEqual(await r.report({id}),report)
+  await r.followup({id,threadId,text:'Thanks for clarifying.'})
+  assert.equal(await count(),0)
+})
+
 test('competing requests release one signature, and close blocks a pending new submission', async t => {
   const {r} = fixture(t)
   const {id} = await r.publish({setup})
@@ -215,7 +261,9 @@ test('concurrent studies stay separate and every count matches its rows', async 
     assert.equal(s.responses,rows('SELECT count(*) AS n FROM threads t JOIN invitations i ON i.tokenHash=t.invitation WHERE i.study=?',s.id))
     assert.equal(threads.length,s.responses)
     assert.equal(answers.length,s.responses)
-    assert.deepEqual(study,s)
+    const replies = threads.filter(t => t.messages.at(-1)?.from === 'participant' && !t.messages.at(-1).declined).length
+    assert.ok(!Object.hasOwn(study,'replies'))
+    assert.deepEqual({...study,replies},s)
     assert.equal(s.stats.claimed,payments(s.id).n)
     assert.equal(s.stats.confirmed,payments(s.id).c)
     // Every denominator a report can use is ordered: paid within claimed within responded within invited.

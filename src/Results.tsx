@@ -1,9 +1,9 @@
-import {useState,useEffect} from 'react'
-import {ChevronDown, ChevronLeft, Download, Lightbulb} from 'lucide-react'
-import {api, Button, Empty, Intro, Notice, Reply, saveJSON, when} from './ui'
+import {useState,useEffect,useRef,type ReactNode} from 'react'
+import {ChevronDown, ChevronLeft, ChevronRight, Download, Lightbulb, MessagesSquare, Send} from 'lucide-react'
+import {api, Button, Empty, Intro, Modal, Notice, Reply, saveJSON, when} from './ui'
+import type {Study,Thread,Answers,Question,Finding as SavedFinding} from '../shared/types'
 import {Quotation} from './Field'
-import type {Study,Thread,Answers,Question} from '../shared/types'
-export {Quotation} from './Field'
+export {Quotation}
 
 type Report = {study:Study,answers:Answers[]}
 const countLabel = (count:number,label:string)=>count+' '+label+(count===1?'':'s')
@@ -42,8 +42,7 @@ function Finding({reports,questions,percent}:{reports:Report[],questions:Map<str
           const label=n+' of '+total+' ('+rate(n,total)+')'
           return <td key={id} className={'rs-series'+i}>
             <div className="rs-bar" title={label}>
-              <b>{percent?rate(n,total):n}</b>
-              <span className="screen-reader">{percent?' ('+n+' of '+total+')':' of '+total}</span>
+              <b>{percent?rate(n,total):n} <small>{percent?n+' of '+total:'of '+total}</small></b>
               <div className="rs-track" aria-hidden="true"><div style={{width:n/(percent?total:scale)*100+'%'}}/></div>
             </div>
           </td>
@@ -90,7 +89,7 @@ function summarize(reports:Report[]){
   }
   return grouped
 }
-function Charts({reports}:{reports:Report[]}){
+function Charts({reports,sideBySide=false}:{reports:Report[],sideBySide?:boolean}){
   const compare=reports.length>1
   const [first]=reports
   const [percent,setPercent]=useState(false)
@@ -105,30 +104,83 @@ function Charts({reports}:{reports:Report[]}){
       <h2>No responses yet</h2>
       <a href={'#study/'+first.study.id+'/invite'}>Review invitations</a>
     </div>}
-    {!compare&&format}
+    {compare&&<div className="rs-cohorts">
+      <p>Each column has its own invitations. A difference between groups can’t tell you who changed their mind.</p>
+      {reports.map(({study:s})=>s.round.previousId&&reports.some(r=>r.study.id===s.round.previousId)?
+        <p key={s.id}><a href={'#rounds/'+s.id}>Change tested in round {s.round.ordinal} of {s.title}</a> · {s.round.changeNote}</p>:null)}
+      <details><summary>Compare the tasks</summary>
+        {reports.map(({study:s})=><p key={s.id}><strong>{s.title} · Round {s.round.ordinal}</strong><br/>{s.task}</p>)}
+      </details>
+    </div>}
+    {format}
     <table aria-label={compare?'Study comparison':'Study results'}>
       <colgroup><col className="rs-answers"/>{reports.map(r=><col key={r.study.id}/>)}</colgroup>
       {compare&&<thead><tr>
-        <th scope="col"><span className="screen-reader">Answer</span>{format}</th>
+        <th scope="col">Answer</th>
         {reports.map(({study:s},i)=><th scope="col" className={'rs-series'+i} key={s.id}>
-          <a href={'#study/'+s.id+'/results'}>{s.title}
+          <a href={'#study/'+s.id+'/results'}>{s.title}{(s.round.previousId||s.round.nextId)&&' · Round '+s.round.ordinal}
             <small>{s.example?'Example · ':''}{countLabel(s.responses,'response')}</small>
           </a>
         </th>)}
       </tr></thead>}
-      {!empty&&Array.from(summarize(reports)).map(([key,questions])=>
+      {!empty&&Array.from(summarize(reports)).filter(([,group])=>
+        !sideBySide||group.get(first.study.id)?.type!=='text').map(([key,questions])=>
         <Finding key={key} questions={questions} reports={reports} percent={percent}/>)}
       <Totals reports={reports}/>
     </table>
     {compare&&<details><summary>How questions match</summary><p>Wording, type, options and required status must match. Check each study’s task before interpreting differences.</p></details>}
   </div>
 }
-export function Results({study,threads}:{study:Study,threads:Thread[]}){
-  return <Charts reports={[{study,answers:threads.map(t=>t.answers)}]}/>
+function WrittenResponses({study,threads,question,record}:{
+  study:Study, threads:Thread[], question:Question, record?:(threadId:string,text:string)=>void
+}){
+  const [selected,select]=useState('')
+  const rows=threads.filter(t=>t.answers[question.id]?.trim())
+  const index=Math.max(0,rows.findIndex(t=>t.id===selected))
+  const thread=rows[index]
+  const text=thread?.answers[question.id]
+  const move=(offset:number)=>select(rows[(index+offset+rows.length)%rows.length].id)
+  return <section className="rs-words">
+    <h2>{question.prompt}</h2>
+    <p className="muted">{rows.length} of {threads.length} answered</p>
+    {thread&&<>
+      <div className="between">
+        <Quotation/>
+        {rows.length>1&&<div className="row">
+          <Button tone="soft" className="ui-round" aria-label="Previous answer" onClick={()=>move(-1)}><ChevronLeft/></Button>
+          <span aria-live="polite">{index+1} of {rows.length}</span>
+          <Button tone="soft" className="ui-round" aria-label="Next answer" onClick={()=>move(1)}><ChevronRight/></Button>
+        </div>}
+      </div>
+      <blockquote key={thread.id}>
+        <p>{text}</p>
+        {study.questions.filter(q=>q.type!=='text'&&thread.answers[q.id]).map(q=>
+          <div className="rs-context-answer" key={q.id}>{q.prompt} <b>{thread.answers[q.id]}{q.type==='rating'&&' of 5'}</b></div>)}
+        <div className="row">
+          <a className="ui-btn ui-ink" href={'#study/'+study.id+'/responses/'+thread.id}>
+            <MessagesSquare/>{thread.messages.length?'Read thread':'Ask a question'}
+          </a>
+          {record&&<button className="link" onClick={()=>record(thread.id,text.trim().slice(0,300).trim())}>
+            <Lightbulb size={17}/>Use in finding</button>}
+        </div>
+      </blockquote>
+    </>}
+  </section>
+}
+
+export function Results({study,threads,record}:{study:Study,threads:Thread[],record?:(threadId:string,text:string)=>void}){
+  const reports=[{study,answers:threads.map(t=>t.answers)}]
+  const written=study.questions.filter(q=>q.type==='text')
+  if(!threads.length||!written.length)return <Charts reports={reports}/>
+  return <div className="rs-reading">
+    <div className="rs-comments">{written.map(q=>
+      <WrittenResponses key={q.id} study={study} question={q} threads={threads} record={record}/>)}</div>
+    <Charts reports={reports} sideBySide/>
+  </div>
 }
 export function Comparison({studies}:{studies:Study[]}){
   const [,a,b]=location.hash.split('/')
-  const first=studies.find(s=>s.id===a)||studies[0]
+  const first=studies.find(s=>s.id===a)||studies.find(s=>!s.example)||studies[0]
   const second=studies.find(s=>s.id===b && s.id!==first?.id)
   const [ids,setIds]=useState(()=>first?[first,...(second?[second]:studies.filter(s=>s.id!==first.id && s.example===first.example).slice(0,1))].map(s=>s.id):[])
   const [reports,setReports]=useState<Report[]>()
@@ -145,7 +197,8 @@ export function Comparison({studies}:{studies:Study[]}){
     <div className="rs-back"><a href="#studio"><ChevronLeft size={16}/> Studies</a></div>
     <Intro title="Compare studies" actions={<>
       <Button tone="soft" aria-controls="rs-selection" aria-expanded={selecting} onClick={()=>setSelecting(!selecting)}>Choose studies <ChevronDown/></Button>
-      {reports&&<Button onClick={()=>saveJSON('comparison.json',reports)}><Download/> Export reports</Button>}
+      {reports&&<span className="rs-download"><Button onClick={()=>saveJSON('comparison.json',reports)}><Download/> Export reports</Button>
+        <small>Private · raw answers</small></span>}
     </>}/>
     <div className="stack">
       <div className="rs-picker" id="rs-selection" hidden={!selecting}>
@@ -153,7 +206,7 @@ export function Comparison({studies}:{studies:Study[]}){
         <div className="rs-selectors">{studies.map(s=><label className="row" key={s.id}>
           <input type="checkbox" checked={ids.includes(s.id)} disabled={ids.length>=3 && !ids.includes(s.id)}
             onChange={e=>setIds(e.target.checked?[...ids,s.id]:ids.filter(id=>id!==s.id))}/>
-          <span>{s.title}{s.example?' (example)':''}<small className="muted">{when(s.created)} · {countLabel(s.responses,'response')}</small></span>
+          <span>{s.title}{(s.round.previousId||s.round.nextId)&&' · Round '+s.round.ordinal}{s.example?' (example)':''}<small className="muted">{when(s.created)} · {countLabel(s.responses,'response')}</small></span>
         </label>)}</div>
       </div>
       {studies.length<2?<Empty title="A second study is needed"><a href="#new">Create a study</a></Empty>:
@@ -163,57 +216,109 @@ export function Comparison({studies}:{studies:Study[]}){
   </>
 }
 
-export function Responses({study,threads,update,quote}:{study:Study,threads:Thread[],update:(t:Thread)=>void,quote?:(q?:{threadId:string,text:string})=>void}){
-  const [selected,setSelected]=useState('')
+type Draft={mode:'ask'|'changed'|'kept',ask:string,changed:string,kept:string,question:string}
+const emptyDraft:Draft={mode:'ask',ask:'',changed:'',kept:'',question:''}
+const replied=(t:Thread)=>t.messages.at(-1)?.from==='participant'&&!t.messages.at(-1)?.declined
+const hasDraft=(d?:Draft)=>d&&(d.ask||d.changed||d.kept||d.question)
+const excerpt=(t:Thread)=>t.messages.at(-1)?.text||Object.values(t.answers).filter(Boolean).join(' · ')||'No written answers'
+
+export function Responses({study,threads,threadId,findings,edit,update,quote,navigation}:{
+  navigation:ReactNode,
+  study:Study,threads:Thread[],threadId?:string,findings:SavedFinding[],edit:(finding:SavedFinding)=>void,
+  update:(t:Thread)=>void,quote:(q?:{threadId:string,text:string})=>void
+}){
+  const [picking,setPicking]=useState(false)
   const [filter,setFilter]=useState('')
-  const [drafts,setDrafts]=useState<Record<string,string>>({})
+  const [drafts,setDrafts]=useState<Record<string,Draft>>({})
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
-  if(!threads.length)return <Empty title="No conversations yet">Open a response here after someone submits.</Empty>
-  const items=threads.filter(t=>[...Object.values(t.answers),...t.messages.map(m=>m.text)].some(v=>v.toLowerCase().includes(filter.toLowerCase()))||!filter)
-  const t=items.find(t=>t.id===selected)||items.find(x=>x.messages.at(-1)?.from==='participant')||items[0]
-  const draft=drafts[t?.id]||''
+  const log=useRef<HTMLOListElement>(null)
+  // A refresh must never move the composer to another recipient.
+  const [initial,setInitial]=useState<string>()
+  const t=threadId||initial?threads.find(t=>t.id===(threadId||initial)):threads.find(replied)||threads[0]
+  useEffect(()=>{if(!threadId&&t)setInitial(t.id)},[threadId,t?.id])
+  useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight},[t?.id,t?.messages.length])
+  useEffect(()=>{setError('')},[threadId])
+  if(!threads.length)return <>{navigation}<Empty title="No conversations yet">Open a response here after someone submits.</Empty></>
+  const href='#study/'+study.id+'/responses'
+  if(!t)return <>{navigation}<Empty title="Response unavailable"><a href={href}>Browse responses</a></Empty></>
+  const current=t
+  const index=threads.indexOf(t)
+  const items=threads.filter(x=>!filter||[...Object.values(x.answers),...x.messages.flatMap(m=>[m.text,m.question||''])].some(v=>v.toLowerCase().includes(filter.toLowerCase())))
+  const draft=drafts[t.id]||emptyDraft
+  const change=(fields:Partial<Draft>)=>setDrafts(d=>({...d,[current.id]:{...(d[current.id]||emptyDraft),...fields}}))
+  const {mode,question}=draft
   async function send(){
+    if(busy||!draft[mode].trim())return
     setBusy(true);setError('')
     try{
-      update(await api<Thread>('followup',{id:study.id,threadId:t.id,text:draft.trim()}))
-      setDrafts({...drafts,[t.id]:''})
+      const decision=mode==='ask'?{}:{decision:mode,...(question.trim()?{question:question.trim()}:{})}
+      update(await api<Thread>('followup',{id:study.id,threadId:current.id,text:draft[mode].trim(),...decision}))
+      change({mode:'ask',[mode]:'',...(mode==='ask'?{}:{question:''})})
     }catch(e){setError((e as Error).message+' Refresh before resending.')}
     finally{setBusy(false)}
   }
-  const written=t?study.questions.filter(q=>q.type==='text'&&t.answers[q.id]?.trim()):[]
-  const lead=written[0]
-  return <div className="rs-inbox">
-    <aside className="stack">
-      <input type="search" aria-label="Search responses and messages" placeholder="Search responses" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setError('')}}/>
-      <div className="rs-threads">{items.map(x=><button key={x.id} disabled={busy} aria-pressed={t?.id===x.id} onClick={()=>{setSelected(x.id);setError('')}}>
-        <strong>Response {x.id.slice(0,6)}{x.messages.at(-1)?.from==='participant'&&<em>Replied</em>}</strong>
-        <span>{x.messages.at(-1)?.text||study.questions.filter(q=>q.type==='text').map(q=>x.answers[q.id]).find(Boolean)||Object.values(x.answers).filter(Boolean).join(', ')||'No written answers'}</span>
-        <small>{drafts[x.id]?'Unsent draft':x.messages.length?countLabel(x.messages.length,'message'):'No follow-up yet'}</small>
-      </button>)}</div>
-    </aside>
-    {t?<section className="rs-exchange" aria-label={'Response '+t.id.slice(0,6)}>
+  const lead=study.questions.find(q=>q.type==='text'&&t.answers[q.id]?.trim())
+  const related=findings.filter(f=>f.quotes.some(q=>q.threadId===t.id))
+  return <section className="rs-inbox" aria-label={'Response '+t.id.slice(0,6)}>
+    <div className="rs-thread-nav between">
+      {navigation}
+      <div className="row">
+        <Button tone="soft" disabled={busy} onClick={()=>setPicking(true)}><MessagesSquare/>Browse responses</Button>
+        <Button tone="ghost" aria-label="Previous response" disabled={busy||!index} onClick={()=>{location.hash=href+'/'+threads[index-1].id}}><ChevronLeft/></Button>
+        <span>{index+1} of {threads.length}</span>
+        <Button tone="ghost" aria-label="Next response" disabled={busy||index===threads.length-1} onClick={()=>{location.hash=href+'/'+threads[index+1].id}}><ChevronRight/></Button>
+      </div>
+    </div>
+    {picking&&<Modal title="Responses" onClose={()=>setPicking(false)}>
+      <div className="stack">
+        <input type="search" aria-label="Search responses and messages" placeholder="Search answers and messages" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        <div className="rs-threads">{items.map(x=><button key={x.id} aria-pressed={t.id===x.id} onClick={()=>{location.hash=href+'/'+x.id;setPicking(false)}}>
+          <strong>Response {x.id.slice(0,6)}{replied(x)&&<em>Replied</em>}</strong>
+          <span>{excerpt(x)}</span>
+          <small>{hasDraft(drafts[x.id])?'Unsent draft':x.messages.at(-1)?.declined?'Question declined':x.messages.length?countLabel(x.messages.length,'message'):'No follow-up yet'}</small>
+        </button>)}
+        {!items.length&&<p>No matches. <button className="link" onClick={()=>setFilter('')}>Clear search</button></p>}
+        </div>
+      </div>
+    </Modal>}
+    <div className="rs-exchange">
       <div className="rs-origin">
-        <Quotation/>
-        {lead?<><h2>{lead.prompt}</h2><blockquote>{t.answers[lead.id]}</blockquote></>:<h2>Response {t.id.slice(0,6)}</h2>}
-        {quote&&<Button tone="soft" className="rs-quote-it" onClick={()=>quote(lead?{threadId:t.id,text:t.answers[lead.id].trim().slice(0,300).trim()}:undefined)}><Lightbulb/>{lead?'Record a finding with this answer':'Record a finding'}</Button>}
+        <details open={study.task.length<280}><summary>What they saw</summary><p>{study.task}</p></details>
         <dl>{study.questions.filter(q=>q!==lead).map(q=><div key={q.id}><dt>{q.prompt}</dt>
           <dd>{t.answers[q.id]?t.answers[q.id]+(q.type==='rating'?' out of 5':''):'Skipped'}</dd></div>)}</dl>
+        {related.map(f=><button key={f.id} className="rs-related" onClick={()=>edit(f)}><Lightbulb size={18}/><span>{f.statement}<small>Edit this finding</small></span></button>)}
+        <Button tone="soft" className="rs-quote-it" onClick={()=>quote(lead?{threadId:t.id,text:t.answers[lead.id].trim().slice(0,300).trim()}:undefined)}><Lightbulb/>{lead?'Record a finding with this answer':'Record a finding'}</Button>
       </div>
       <div className="rs-replies">
-        <ol className="ui-thread" aria-live="polite">{t.messages.map((m,i)=>
-          <li key={i} className={'ui-message'+(m.from==='researcher'?' ui-sent':'')}><b>{m.from==='participant'?'Participant':'Research team'}</b><p>{m.text}</p></li>)}
+        {lead&&<div className="rs-observation">
+          <span>{lead.prompt}</span><blockquote>{t.answers[lead.id]}</blockquote>
+        </div>}
+        <ol ref={log} className="ui-thread" aria-live="polite">{t.messages.map((m,i)=>
+          <li key={i} className={'ui-message'+(m.from==='researcher'?' ui-sent':'')}>
+            <b>{m.declined?'Question declined':m.from==='participant'?'Participant':m.decision==='changed'?'What we changed':m.decision==='kept'?'Why we kept it':'Research team'}</b>
+            <p>{m.text}</p>{m.question&&<p>{m.question}</p>}
+          </li>)}
         </ol>
-        {!t.messages.length&&<p className="rs-hint">Ask what they meant. They read your message with their conversation pass, and nothing here reveals who they are or where they were paid.</p>}
         {error && <Notice kind="error">{error}</Notice>}
-        <Reply heading="Ask the participant" label="Follow-up message" placeholder="Leave out names, contact details and wallet information" value={draft} busy={busy}
-          set={v=>setDrafts({...drafts,[t.id]:v})} send={()=>void send()}/>
+        <div className="ui-toggle rs-decision" role="group" aria-label="Message type">
+          {(['ask','changed','kept'] as const).map(k=><button key={k} disabled={busy} aria-pressed={mode===k} onClick={()=>change({mode:k})}>
+            {k==='ask'?'Ask':'changed'===k?'Changed':'Kept as is'}</button>)}
+        </div>
+        {mode==='ask'?<Reply heading="Ask the participant" label="Follow-up message" placeholder="What did you expect to happen?" value={draft.ask} busy={busy}
+          set={v=>change({ask:v})} send={()=>void send()}/>:
+          <form className="stack" onSubmit={e=>{e.preventDefault();void send()}}>
+            <label className="field">{mode==='changed'?'What did you change?':'Why did you keep it?'}
+              <textarea aria-label="Decision details" required rows={3} maxLength={2000} value={draft[mode]} disabled={busy}
+                onChange={e=>change({[mode]:e.target.value})}/>
+            </label>
+            <label className="field">Optional question
+              <textarea rows={2} maxLength={500} value={question} disabled={busy} onChange={e=>change({question:e.target.value})}/>
+            </label>
+            <Button type="submit" disabled={!draft[mode].trim()} busy={busy}><Send/> Send decision</Button>
+          </form>}
+        <p className="rs-hint">Only this thread receives your message. Leave out contact and wallet details. A reply is optional and never affects the reward.</p>
       </div>
-    </section>:<p>No matching responses.</p>}
-  </div>
+    </div>
+  </section>
 }
-
-
-
-
-

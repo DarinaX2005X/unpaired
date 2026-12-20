@@ -19,6 +19,11 @@ TITLE = "Receive screen study"
 ANSWER = "I got stuck on the account switcher."
 ASK = "Which control did you expect to see?"
 REPLY = "A button beside the balance."
+CHANGE = "We put Receive beside the balance."
+SECOND_ASK = "Is that where you would look for Receive?"
+LATER_ANSWER = "I used Receive beside the balance."
+CHAT = "Read the team’s reply"
+REWARD = "Collect my reward"
 
 
 @contextmanager
@@ -63,6 +68,13 @@ def check_rating_center(page):
     labels = page.locator(".up-rating label")
     expect(labels).to_have_count(5)
     page.evaluate("document.fonts.ready")
+    # Check the whole scale against the available question width as well
+    # as each digit within its target. A shifted row can pass the latter.
+    field = page.locator("fieldset").bounding_box()
+    first, last = labels.first.bounding_box(), labels.last.bounding_box()
+    center = (first["x"] + last["x"] + last["width"]) / 2
+    assert abs(center - (field["x"] + field["width"] / 2)) <= 1
+    assert first["x"] >= 0 and last["x"] + last["width"] <= page.viewport_size["width"]
     for index, label in enumerate(labels.all(), start=1):
         numeral = label.locator(":scope > span")
         expect(numeral).to_have_text(str(index))
@@ -102,6 +114,59 @@ def open_pass(page, name, prefix):
     tab.wait_for_load_state()
     assert tab.evaluate("!window.opener && !document.referrer")
     return tab, url[len(prefix):]
+
+
+def answer(page, invite, choice, rating, comment):
+    page.goto(invite)
+    button(page, "Start study").tap()
+    page.get_by_role("radio", name=choice, exact=True).tap()
+    button(page, "Continue").tap()
+    check_rating_center(page)
+    page.get_by_role("radio", name=rating, exact=True).tap()
+    check_rating_center(page)
+    evidence(page, "rating-" + str(page.viewport_size["width"]))
+    button(page, "Continue").tap()
+    page.get_by_role("textbox").fill(comment)
+    button(page, "Submit feedback").tap()
+    expect(page.get_by_role("link", name=CHAT)).to_be_visible(timeout=20000)
+
+
+def compare_rounds(studio, fresh, research, policy):
+    button(studio, "Record a finding").click()
+    studio.get_by_label("What did you learn?").fill("The address was hard to find.")
+    studio.get_by_role("checkbox", name="No", exact=True).check()
+    button(studio, "Record finding").click()
+    button(studio, "Record the change").click()
+    studio.get_by_label("The change", exact=True).fill(CHANGE)
+    button(studio, "Save change").click()
+    studio.get_by_role("link", name="Run again after a change").click()
+    expect(studio.locator("#ub-change")).to_have_value(CHANGE)
+    studio.locator("#ub-step-2").click()
+    button(studio, "Publish study").click()
+    button(studio, "Create invitation").click()
+    invite = studio.get_by_role("link", name="Open study", exact=True).get_attribute("href")
+    assert invite.startswith(research + "/#join/")
+    answer(fresh, invite, "Yes", "5", LATER_ANSWER)
+    studio.reload()
+    studio.get_by_role("link", name="Results", exact=True).click()
+    later = download(studio, "Export report")
+    study = later["study"]
+    assert study["id"] != policy and study["round"]["previousId"] == policy
+    assert study["round"]["changeNote"] == CHANGE and not any(study["stats"].values())
+    assert len(later["answers"]) == 1 and set(later["answers"][0].values()) == {"Yes", "5", LATER_ANSWER}
+    assert not any(value in json.dumps(later) for value in [ANSWER, REPLY, ASK, SECOND_ASK])
+    with studio.expect_response("**/api/compareRounds") as comparison:
+        studio.locator('a[href="#rounds/' + study["id"] + '"]').click()
+    result = comparison.value.json()
+    assert result["previous"]["id"] == policy and result["current"]["id"] == study["id"]
+    finding, = result["findings"]
+    assert finding["before"] == {"count": 1, "total": 1}
+    assert finding["after"] == {"count": 0, "total": 1}
+    assert finding["status"] == "addressed" and not finding.get("check")
+    expect(studio.locator(".rr-note")).to_contain_text(CHANGE)
+    expect(studio.locator(".rr-moment .rr-big")).to_have_text(["1 of 1", "0 of 1"])
+    evidence(studio, "comparison")
+    print("PASS fresh second group, separate report and counts with no automatic verdict")
 
 
 def journey(browser, research, treasury):
@@ -145,8 +210,10 @@ def journey(browser, research, treasury):
     button(studio, "Wallet test").click()
     studio.get_by_label("Study title").fill(TITLE)
     studio.locator("#ub-step-1").click()
+    expect(studio.locator("#ub-heading")).to_be_focused()
     evidence(studio, "builder")
     studio.locator("#ub-step-2").click()
+    studio.get_by_text("Claim settings", exact=True).click()
     studio.get_by_role("switch", name="Offer an optional wallet memo test").check()
     button(studio, "Publish study").click()
     button(studio, "Create invitation").click()
@@ -155,39 +222,61 @@ def journey(browser, research, treasury):
     policy = studio.url.split("#study/")[1].split("/")[0]
 
     participant = context(phone=True).new_page()
-    participant.goto(invite)
-    button(participant, "Start study").tap()
-    participant.get_by_role("radio", name="No", exact=True).tap()
-    button(participant, "Continue").tap()
-    check_rating_center(participant)
-    participant.get_by_role("radio", name="1", exact=True).tap()
-    check_rating_center(participant)
-    button(participant, "Continue").tap()
-    participant.get_by_role("textbox").fill(ANSWER)
-    button(participant, "Submit feedback").tap()
-    expect(participant.get_by_role("link", name="Open conversation")).to_be_visible()
+    answer(participant, invite, "No", "1", ANSWER)
     participant.reload()
-    expect(participant.get_by_role("heading", name="Your passes", exact=True)).to_be_visible()
-    expect(participant.get_by_role("link", name="Open conversation")).to_be_visible()
+    expect(participant.get_by_role("heading", name="Feedback sent", exact=True)).to_be_visible()
+    expect(participant.get_by_role("link", name=CHAT)).to_be_visible()
     evidence(participant, "passes")
+    button(participant, "Save to private inbox").tap()
+    personal = participant.context
+    participant.close()
+    participant = personal.new_page()
+    participant.goto(research + "/#inbox")
+    expect(participant.get_by_role("link", name=CHAT)).to_be_visible()
     studio.reload()
-    studio.get_by_role("link", name="Responses").click()
+    studio.get_by_role("link", name="Results", exact=True).click()
+    answer_block = studio.locator("blockquote").filter(has_text=ANSWER)
+    expect(answer_block.get_by_text("1 of 5", exact=True)).to_be_visible()
+    button(answer_block, "Use in finding").click()
+    finding = studio.get_by_role("dialog")
+    expect(finding.get_by_text(ANSWER, exact=True)).to_be_visible()
+    button(finding, "Cancel").click()
+    answer_block.get_by_role("link", name="Ask a question").click()
+    expect(studio).to_have_url(re.compile(re.escape(research + "/#study/" + policy + "/responses/") + r"[^/]+$"))
     expect(studio.get_by_text(ANSWER, exact=True).first).to_be_visible()
     studio.get_by_label("Follow-up message").fill(ASK)
     button(studio, "Send message").click()
     expect(studio.get_by_text(ASK, exact=True).first).to_be_visible()
 
-    chat, key = open_pass(participant, "Open conversation", research + "/#pass/")
+    chat, key = open_pass(participant, CHAT, research + "/#pass/")
+    expect(chat.locator(".up-observation")).to_have_text(ANSWER)
     expect(chat.get_by_text(ASK, exact=True)).to_be_visible()
     chat.get_by_label("Message", exact=True).fill(REPLY)
     button(chat, "Send message").tap()
     expect(chat.get_by_text(REPLY, exact=True)).to_be_visible()
     studio.reload()
     expect(studio.get_by_text(REPLY, exact=True).first).to_be_visible()
+    button(studio, "Changed").click()
+    studio.get_by_label("Decision details").fill(CHANGE)
+    studio.get_by_label("Optional question").fill(SECOND_ASK)
+    button(studio, "Send decision").click()
+    expect(studio.get_by_text(SECOND_ASK, exact=True).first).to_be_visible()
+    chat.close()
+    chat, restored = open_pass(participant, CHAT, research + "/#pass/")
+    assert restored == key
+    expect(chat.locator(".up-observation")).to_have_text(ANSWER)
+    for text in [ASK, REPLY, CHANGE, SECOND_ASK]:
+        expect(chat.get_by_text(text, exact=True)).to_be_visible()
+    evidence(chat, "decision")
+    with chat.expect_response("**/api/respond") as decline:
+        button(chat, "Decline question").tap()
+    assert decline.value.ok and decline.value.json()["messages"][-1]["declined"]
+    studio.reload()
+    expect(studio.get_by_text("Question declined", exact=True).first).to_be_visible()
     assert not traffic[treasury], "Unexpected contact with Treasury before opening the ticket"
-    print("PASS invitation, negative response, tab recovery and private replies")
+    print("PASS private inbox, original response, clarification, decision and decline")
 
-    receipt, encoded = open_pass(participant, "Open in Treasury", treasury + "/#claim/")
+    receipt, encoded = open_pass(participant, REWARD, treasury + "/#claim/")
     ticket = json.loads(base64.urlsafe_b64decode(encoded + "==="))["ticket"]
     button(receipt, "Use a simulated wallet").tap()
     button(receipt, "Review claim").tap()
@@ -223,7 +312,7 @@ def journey(browser, research, treasury):
     studio.reload()
     studio.get_by_role("link", name="Results", exact=True).click()
     expect(studio.get_by_role("heading", name=re.compile("Did you find a shielded address"))).to_be_visible()
-    expect(studio.get_by_text(ANSWER, exact=True)).to_be_visible()
+    expect(answer_block.get_by_role("link", name="Read thread")).to_be_visible()
     expect(report_values(studio, "Payments confirmed")).to_have_text(["1"])
     expect(report_values(studio, "Memo phrases returned")).to_have_text(["1 / 1 (100%)"])
     evidence(studio, "results")
@@ -231,15 +320,30 @@ def journey(browser, research, treasury):
     assert report["study"]["id"] == policy
     assert report["study"]["stats"] == dict(claimed=1, submitted=1, confirmed=1, acknowledged=1)
     assert len(report["answers"]) == 1 and set(report["answers"][0].values()) == {"No", "1", ANSWER}
+    button(studio, "Summary").click()
+    counts = download(studio, "Download counts")
+    assert counts == {
+        "format": "unpaired-counts-v1", "environment": "sandbox", "example": False,
+        "round": 1, "responses": 1,
+        "questions": [
+            {"number": 1, "type": "choice", "answered": 1, "skipped": 0, "counts": [0, 1, 0]},
+            {"number": 2, "type": "rating", "answered": 1, "skipped": 0, "counts": [1, 0, 0, 0, 0]},
+            {"number": 3, "type": "text", "answered": 1, "skipped": 0},
+        ],
+    }
+    button(studio.get_by_role("dialog"), "Close").click()
     finance = download(operator, "Finance JSON")
     assert finance["fund"]["id"] == policy and len(finance["payments"]) == 1
     assert finance["payments"][0]["acknowledged"]
-    private = [invite.split("#join/")[1], key, ASK, REPLY]
+    private = [invite.split("#join/")[1], key, ASK, REPLY, CHANGE, SECOND_ASK]
     payout = [receipt_key, payment["address"], payment["txid"], phrase, encoded, *ticket.values()]
     assert not any(value in json.dumps(report) for value in private + payout)
     assert not any(value in json.dumps(finance) for value in private + [ANSWER, payment["address"], receipt_key, phrase])
+    fresh = context(phone=True).new_page()
+    fresh.set_viewport_size({"width": 360, "height": 740})
+    compare_rounds(studio, fresh, research, policy)
     assert not any(value in "\n".join(traffic[research]) for value in payout)
-    assert not any(value in "\n".join(traffic[treasury]) for value in private + [ANSWER])
+    assert not any(value in "\n".join(traffic[treasury]) for value in private + [ANSWER, LATER_ANSWER])
     assert not faults, faults[0]
     print("PASS memo acknowledgement, JSON exports and cross-role traffic checks")
 

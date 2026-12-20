@@ -171,7 +171,7 @@ async function seedRounds(research) {
     const threads = await fill(research, first.id, wordings[0])
     await research.saveFinding({id: first.id, finding: {
       id: 'misread-setting', metric: misread,
-      statement: 'Most people read “Auto-shield incoming funds” as hiding the balance on screen or blocking strangers.',
+      statement: 'Eight of twelve missed what “Auto-shield incoming funds” does. Six expected a different action and two were unsure.',
       quotes: [
         {threadId: threads[0], text: wordings[0].rows[0][2]},
         {threadId: threads[3], text: wordings[0].rows[3][2]},
@@ -182,7 +182,6 @@ async function seedRounds(research) {
   if (existing.some(s => s.round.previousId === first.id)) return
   const second = await research.publish({setup: {...roundSetup(1), round: {previousId: first.id, changeNote}}}, true)
   const threads = await fill(research, second.id, wordings[1])
-  await research.checkFinding({id: first.id, findingId: 'misread-setting', roundId: second.id, outcome: 'verified'})
   await research.saveFinding({id: second.id, finding: {
     id: 'private-balance', metric: {questionId: 'meaning', values: [meanings[1]]},
     statement: 'One person still read “private balance” as hidden on screen, and another hesitated over the same words.',

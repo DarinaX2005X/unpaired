@@ -54,6 +54,13 @@ test('two-origin invitation, independent conversation, interruption and one rede
   assert.equal(original.length, 4)
   assert.ok(original.every(s => s.example && s.responses > 0))
   assert.ok(original.some(s => s.status === 'closed'))
+  const second = original.find(s => s.round.ordinal === 2)
+  const comparison = await r('compareRounds', {id: second.id})
+  const finding = comparison.findings.find(f => f.id === 'misread-setting')
+  assert.deepEqual(finding.before, {count: 8, total: 12})
+  assert.deepEqual(finding.after, {count: 2, total: 12})
+  assert.equal(finding.status, 'addressed')
+  assert.deepEqual(comparison.questions.find(q => q.id === 'meaning').after.counts.map(c => c.count), [10, 1, 0, 1])
   const open = original.find(s => s.status === 'open')
   const token = secret()
   const hashes = (await Promise.all([token, secret()].map(invitationHash))).sort()
@@ -78,12 +85,21 @@ test('two-origin invitation, independent conversation, interruption and one rede
   const threadId = threads.find(thread => thread.answers.notes === answers.notes).id
   await r('followup', {id, threadId, text: 'What did you expect?'})
   await r('respond', {returnKey, text: 'A total including the fee.'})
+  const update = {decision: 'changed', text: 'The preview now shows a total.', question: 'Is the fee clearer now?'}
+  await r('followup', {id, threadId, ...update})
+  const declined = await r('respond', {returnKey, declined: true, after: 3})
+  assert.deepEqual(declined.messages[2], {from: 'researcher', ...update})
+  assert.equal(declined.messages[3].declined, true)
+  assert.deepEqual(declined.answers, answers)
+  await r('respond', {returnKey, declined: true, after: 3, text: 'No'}, 400)
+  await r('respond', {returnKey, decision: 'kept', text: 'Not a team decision'}, 400)
+  await p('conversation', {returnKey}, 404)
   await r('close', {id})
 
   await app.close()
   app = await start(env)
   assert.equal((await r('studies')).length, original.length)
-  assert.equal((await r('conversation', {returnKey})).messages.length, 2)
+  assert.deepEqual(await r('conversation', {returnKey}), declined)
   assert.equal((await r('submit', submission)).reply, reply)
   const pass = {policy: id, ticket: await finish(key, state, reply)}
   assert.equal((await p('inspect', {pass})).reward, session.reward)
@@ -106,6 +122,8 @@ test('two-origin invitation, independent conversation, interruption and one rede
   const before = original.find(s => s.id === id)
   const report = await r('report', {id})
   assert.equal(report.study.stats.acknowledged, before.stats.acknowledged + 1)
+  assert.ok(!('replies' in report.study))
+  for (const value of [update.text, update.question]) assert.ok(!JSON.stringify(report).includes(value))
   const finance = await p('finance', {id})
   assert.ok(!JSON.stringify(finance).includes(address))
   const raw = name => readFileSync(join(dir, 'sandbox', name + '.sqlite'))
@@ -113,7 +131,7 @@ test('two-origin invitation, independent conversation, interruption and one rede
     assert.ok(!JSON.stringify(report).includes(value))
     assert.ok(!raw('research').includes(value))
   }
-  for (const value of [token, returnKey, answers.notes, threadId, request]) {
+  for (const value of [token, returnKey, answers.notes, threadId, request, update.text, update.question]) {
     assert.ok(!JSON.stringify(finance).includes(value))
     assert.ok(!raw('treasury').includes(value))
     assert.ok(!raw('wallet').includes(value))

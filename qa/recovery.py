@@ -3,7 +3,7 @@ import json
 
 from playwright.sync_api import expect, sync_playwright
 
-from journey import button, download, evidence, report_values, sandbox
+from journey import CHAT, REWARD, button, download, evidence, report_values, sandbox
 
 
 def page_for(browser, origin):
@@ -19,8 +19,10 @@ def recover_batch(studio, research):
     studio.goto(research + "/#new")
     button(studio, "Wallet test").click()
     studio.get_by_label("Study title").fill("Wallet navigation")
-    studio.locator("#ub-step-2").click()
+    studio.locator("#ub-participants").click()
     studio.locator("#ub-capacity").fill("2")
+    studio.locator("#ub-step-2").click()
+    studio.get_by_text("Claim settings", exact=True).click()
     studio.get_by_role("switch", name="Offer an optional wallet memo test").check()
     button(studio, "Publish study").click()
     studio.get_by_label("How many links?", exact=False).fill("2")
@@ -60,6 +62,7 @@ def save_passes(browser, research, invite):
     button(tester, "Continue").click()
     tester.get_by_role("textbox").fill("   ")
     button(tester, "Submit feedback").click()
+    tester.get_by_text("Separate backups", exact=True).click()
     files = {}
     for title, key in [("Conversation pass", "pass"), ("Reward ticket", "claim")]:
         slip = tester.locator("section").filter(has=tester.get_by_role("heading", name=title))
@@ -67,10 +70,19 @@ def save_passes(browser, research, invite):
             button(slip, "Save file").click()
         files[key] = json.loads(saved.value.path().read_bytes())
         assert set(files[key]) == {key}
-    tester.get_by_text("Link safety & recovery", exact=True).click()
-    button(tester, "Clear this tab’s recovery copy").click()
+    # No opt-in yet. The only recovery copy should be scoped to this tab.
+    tester.goto(research + "/#inbox")
+    expect(tester.get_by_text("No saved items here.", exact=False)).to_be_visible()
+    tester.goto(invite)
+    button(tester, "Save to private inbox").click()
+    expect(tester.get_by_role("heading", name="Saved on this device")).to_be_visible()
+    button(tester, "Shared device? Exit").click()
     button(tester, "Forget both links").click()
     expect(tester.get_by_role("heading", name="Open your conversation pass")).to_be_visible()
+    tester.goto(research + "/#inbox")
+    expect(tester.get_by_role("heading", name="Private inbox")).to_be_visible()
+    for name in [CHAT, REWARD]:
+        expect(tester.get_by_role("link", name=name)).to_have_count(0)
     tester.goto(invite)
     expect(tester.get_by_text("This invitation has already been used.", exact=False)).to_be_visible()
     tester.close()
@@ -89,21 +101,63 @@ def redeem(browser, research, treasury, files):
     upload(chat, files["pass"])
     expect(chat.get_by_role("heading", name="Private replies")).to_be_visible()
     chat.close()
-    claim = page_for(browser, treasury)
+    # Drop the first response *after* committing a real sandbox redemption.
+    # Close the tab, recover from Treasury alone and replay the identical request.
+    device = browser.new_context(service_workers="block")
+    device.set_default_timeout(20000)
+    attempts = []
+
+    def interrupt(route):
+        if not route.request.url.startswith(treasury + "/"):
+            route.abort()
+        elif route.request.url == treasury + "/api/redeem":
+            attempts.append(route.request.post_data_json)
+            response = route.fetch()
+            assert response.ok
+            if len(attempts) == 1:
+                route.abort()
+            else:
+                route.fulfill(response=response)
+        else:
+            route.continue_()
+
+    device.route("**/*", interrupt)
+    claim = device.new_page()
     claim.goto(treasury + "/#claim")
+    upload(claim, files["pass"])
+    expect(claim.get_by_role("alert")).to_contain_text("Use a reward ticket from this site.")
     upload(claim, files["claim"])
     button(claim, "Use a simulated wallet").click()
     button(claim, "Review claim").click()
+    claim.get_by_label("Remember this claim on my device").check()
     button(claim, "Claim 0.01 TAZ").click()
-    expect(claim.get_by_text("Awaiting approval", exact=True)).to_be_visible()
-    receipt = download(claim, "Save file")
-    assert set(receipt) == {"receipt"}
+    expect(claim.get_by_role("alert")).to_be_visible()
     claim.close()
+    claim = device.new_page()
+    claim.goto(treasury + "/#inbox")
+    claim.get_by_role("link", name="Resume claim").click()
+    button(claim, "Resume claim").click()
+    expect(claim.get_by_text("Awaiting approval", exact=True)).to_be_visible()
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    receipt = download(claim, "Save file")
+    assert receipt == {"receipt": treasury + "/#receipt/" + attempts[0]["receiptKey"]}
+    claim.goto(treasury + "/#inbox")
+    entry = claim.get_by_role("link", name="Open receipt")
+    expect(entry).to_be_visible()
+    expect(claim.get_by_role("link", name="Resume claim")).to_have_count(0)
+    entry.click()
+    expect(claim.get_by_role("heading", name="Awaiting approval")).to_be_visible()
+    claim.once("dialog", lambda dialog: dialog.accept())
+    button(claim, "Shared device? Exit").click()
+    expect(claim.get_by_role("heading", name="Open your receipt")).to_be_visible()
+    claim.goto(treasury + "/#inbox")
+    expect(claim.get_by_text("No saved items here.", exact=False)).to_be_visible()
+    device.close()
     duplicate = page_for(browser, treasury)
     duplicate.goto(files["claim"]["claim"])
     expect(duplicate.get_by_text("This ticket was already redeemed.", exact=False)).to_be_visible()
     duplicate.close()
-    print("PASS optional blank, tab clearing, independent imports and replay rejection")
+    print("PASS shared exit, separate backups, lost claim recovery and replay rejection")
     return receipt
 
 
@@ -132,6 +186,7 @@ def compare(studio, study):
     button(studio, "Duplicate").click()
     expect(studio.get_by_label("Study title")).to_have_value("Wallet navigation (copy)")
     studio.locator("#ub-step-2").click()
+    studio.get_by_text("Claim settings", exact=True).click()
     expect(studio.get_by_role("switch", name="Offer an optional wallet memo test")).not_to_be_checked()
     button(studio, "Publish study").click()
     studio.get_by_role("link", name="Results", exact=True).click()

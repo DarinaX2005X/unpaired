@@ -328,7 +328,7 @@ const skippedReason = {
 // What a passed suite establishes. Only passed suites are listed under group 1.
 const establishes = {
   unit: r => `The Node test suite (${r.files} files in test/) passed: ${r.reason}. It covers the server roles and HTTP boundary, blind tickets, publication and drafts, payments and the wallet adapter with stand-in signers, durability and migration, and the evidence-file checker with a stand-in verifier.`,
-  experiment: r => `One complete sandbox study over HTTP (${r.reason}): Research and Treasury stay on separate origins, reused invitations and tickets are refused, exactly two rewards are paid, and neither export nor stored file holds the other side's values.`,
+  experiment: r => `Two sandbox rounds over HTTP (${r.reason}): Research and Treasury stay on separate origins, reused invitations and tickets are refused, two simulated payments confirm, and the checked exports and stores contain no opposite-role markers.`,
   'chain-offline': () => 'The two evidence files are consistent with each other and with the verifier (network, NU8 branch, endpoint, transaction ID format, heights). This reads files only; it says nothing about the chain.',
   reliability: r => `Concurrent claims, hard kills and restarts with a synthetic cohort${r.cohort ? ' of ' + r.cohort : ''} (${r.reason}): no ticket paid twice, the budget is conserved, and the stored ledger and sandbox wallet agree row for row.`,
   rust: r => `The Rust client's tests in ${r.where} (${r.reason}): wallet input checks, an offline Ironwood payment round trip, and verify-public on the real public transaction bytes and against a simulated honest or dishonest server.`,
