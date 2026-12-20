@@ -1,3 +1,5 @@
+<p align="center"><a href="https://www.youtube.com/watch?v=d5-4bxrZOi8"><strong>Watch the full demo on YouTube · 1080p</strong></a></p>
+
 <p align="center">
   <a href="https://unpaired-zec.vercel.app/"><img src="docs/screens/banner.png" width="100%" alt="Unpaired — private conversation and independent reward"></a>
 </p>
@@ -13,8 +15,7 @@
   <a href="https://unpaired-zec.vercel.app/#roles"><strong>Who sees what?</strong></a> ·
   <a href="https://unpaired-zec.vercel.app/#studio">Open Research Studio</a> ·
   <a href="https://unpaired-zec.vercel.app/#try">Try a study</a> ·
-  <a href="https://unpaired-zec.vercel.app/treasury/#treasury">Open Treasury</a> ·
-  <a href="https://unpaired-zec.vercel.app/demo.mp4"><strong>Watch the demo</strong></a>
+  <a href="https://unpaired-zec.vercel.app/treasury/#treasury">Open Treasury</a>
 </p>
 
 **Can a tester decline a follow-up and still get paid?** Research signs a blinded ticket without seeing its serial number. Treasury pays that ticket once without receiving the answers. A shielded Zcash payment keeps the recipient and amount off the public ledger.
@@ -119,4 +120,4 @@ The [verification guide](tools/verify/README.md) covers blind issuance, independ
 
 ## 8. Demo
 
-[Watch the two-minute film](https://unpaired-zec.vercel.app/demo.mp4) · [Who sees what?](https://unpaired-zec.vercel.app/#roles) · [Open Unpaired](https://unpaired-zec.vercel.app/) · [Try a study](https://unpaired-zec.vercel.app/#try) · [Inspect testnet evidence](tools/verify/chain.md)
+[Watch the full demo on YouTube in 1080p](https://www.youtube.com/watch?v=d5-4bxrZOi8) · [Who sees what?](https://unpaired-zec.vercel.app/#roles) · [Open Unpaired](https://unpaired-zec.vercel.app/) · [Try a study](https://unpaired-zec.vercel.app/#try) · [Inspect testnet evidence](tools/verify/chain.md)
