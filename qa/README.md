@@ -9,13 +9,16 @@ Run from the project root using Node 22.15+ and Python 3.10+ in a virtual enviro
     python qa/journey.py
     python qa/recovery.py
     python qa/publication.py
+    python qa/wallet.py
 
-Each command launches its own local sandbox on two unused loopback ports with temporary databases and isolated Chromium contexts. Only synthetic data and simulated payments are used. Sandbox operators have open access on their own origin. For the separate checks of both operator credentials against both roles, run `node --test test/roles.test.mjs`.
+The first three browser scripts each launch its own local sandbox on two unused loopback ports with temporary databases and isolated Chromium contexts. Only synthetic data and simulated payments are used. Sandbox operators have open access on their own origin. For the separate checks of both operator credentials against both roles, run `node --test test/roles.test.mjs`.
 
 The journey starts with a published study. A participant submits, opts into the private inbox, closes the tab, returns to a question from the original evidence, replies and declines another question after a decision. They collect a reward independently in Treasury. The test checks synthetic values in API traffic and private exports for unexpected disclosure, checks the exact counts-only download, and compares a finding with a fresh second group. Both groups have one response. This checks the calculation and absence of an automatic verdict. It is too small to draw conclusions about the change.
 
 The recovery test drops two replies after the server registers an invitation batch. It checks shared-device clearing, separate file recovery, and rejection of a conversation pass as a reward. After losing a successful redemption response it closes the tab, resumes from Treasury’s saved items and verifies an identical retry and one ledger payment. It also checks reused links, incorrect memo phrases and comparison with an empty duplicate study.
 
 The publication test drops replies after the server creates a study. It reloads the editor and verifies that the same request opens the original study exactly once. A second case checks that edits made after the interruption remain available as a separate local draft.
+
+The wallet test loads the built client with the real Noir SDK and intercepts every request. A stand-in provider checks denial, mainnet rejection, explicit testnet address selection and disconnection. No live key, authorized extension account or transfer is involved.
 
 For a visual review, set `QA_SCREENSHOTS` to a new empty directory outside the repository. The tests save selected 1360×850 desktop and 390×844 mobile views, plus the second group's 360×740 rating, and skip existing image names. Use a fresh directory for each revision. The scale checks measure layout boxes before and after a tap. Inspect the rendered digits separately. These tests cannot establish visual quality, unlinkability or behaviour on physical devices.
