@@ -165,7 +165,7 @@ function Shelf({studies}:{studies:Study[]}) {
         const latest=shown.find(s=>s.round.previousId)
         return <article className="rs-project" key={id}>
           {multiple&&<header className="rs-project-title">
-            <div><h3>{title}</h3>{latest&&<p>{latest.round.changeNote}</p>}</div>
+            <div><h3>{example&&title==='Payment preview · Original'?'Payment preview':title}</h3>{latest&&<p>{latest.round.changeNote}</p>}</div>
             {latest&&<a className="ui-btn ui-soft" href={'#rounds/'+latest.id}><ChartColumn/>Compare rounds</a>}
           </header>}
           {shown.map(s=><StudyRow key={s.id} study={s} project={multiple?title:undefined} compare={!!s.round.previousId&&s!==latest}/>)}
@@ -196,7 +196,8 @@ function StudyRow({study:s,project,compare}:{study:Study,project?:string,compare
   return <div className="rs-study">
     <div className="rs-description">
       <a href={'#study/'+s.id} className="rs-name">
-        {project?'Round '+s.round.ordinal+(s.title===project?'':' · '+s.title):s.title}
+        {project?'Round '+s.round.ordinal+(s.example&&project==='Payment preview · Original'&&s.title.startsWith('Payment preview · ')?
+          s.title.slice('Payment preview'.length):s.title===project?'':' · '+s.title):s.title}
       </a>
       <p><a href={'#study/'+s.id+'/invite'}>{status(s)} · {s.invited} invited</a>
         {open&&<> · Closes {when(s.closes)}</>}</p>

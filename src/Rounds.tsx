@@ -1,64 +1,16 @@
+import Verdict from './Decision'
+import {TaskPreview} from './TaskPreview'
 import {MemoEvidence} from './MemoEvidence'
 import {useEffect, useState} from 'react'
-import {ArrowRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, MessageCircle, PenLine, RotateCw} from 'lucide-react'
+import {ArrowRight, ChevronLeft, ChevronRight, MessageCircle, PenLine, RotateCw} from 'lucide-react'
 import type {Count, Question, RoundCompare, Summary, Study, Thread, Quote} from '../shared/types'
 import {api, Button, Notice, when} from './ui'
 import {Citation, describe, FindingEditor} from './Findings'
 import {Quotation} from './Field'
-import {evidenceFor, matchingOptions, validCount} from './roundEvidence.mjs'
+import {evidenceFor, matchingOptions} from './roundEvidence.mjs'
 import './rounds.css'
 
 type Item = RoundCompare['findings'][number]
-
-function Verdict({item,data,reload}:{item:Item;data:RoundCompare;reload:()=>Promise<void>}){
-  const {current,previous}=data
-  const [busy,setBusy]=useState('')
-  const [error,setError]=useState('')
-  const hand=!!item.metric&&!('questionId' in item.metric)
-  const [count,setCount]=useState(item.after?String(item.after.count):'')
-  const [total,setTotal]=useState(String(item.after?.total??current.responses))
-  const c=item.check
-  const here=c?.roundId===current.id
-  async function judge(outcome:'verified'|'persists'){
-    if(hand&&!validCount(count,total,current.responses)){
-      setError('Enter how many people in round '+current.ordinal+', out of how many responses.');return
-    }
-    setBusy(outcome);setError('')
-    try{
-      await api('checkFinding',{id:previous.id,findingId:item.id,roundId:current.id,outcome,...(hand?{count:Number(count),total:Number(total)}:{})})
-      await reload()
-    }catch(e){setError((e as Error).message)}
-    finally{setBusy('')}
-  }
-  // The counts are already on screen when the check was made against this round.
-  const counted=c&&c.total!==null&&!here?': '+c.count+' of '+c.total:''
-  const where=here?'round '+current.ordinal:'a later round'
-  const words=item.status==='verified'?<p className="rr-said rf-fixed"><CircleCheck aria-hidden/>Team marked resolved in {where}{counted}</p>:
-    item.status==='persists'?<p className="rr-said rf-persists"><CircleAlert aria-hidden/>Team reported this again in {where}{counted}</p>:null
-  if(item.status==='open') return <div className="rr-verdict"><p className="muted">No change was recorded for this finding before round {current.ordinal}. <a href={'#study/'+previous.id+'/results'}>Record it on round {previous.ordinal}</a></p></div>
-  if(!current.responses) return <div className="rr-verdict">{words}<p className="muted">Round {current.ordinal} {current.status==='closed'?'closed without responses.':<>has no responses yet. <a href={'#study/'+current.id+'/invite'}>Review invitations</a></>}</p></div>
-  if(item.metric&&!hand&&!item.after?.total)return <p>Wait for answers to this question before deciding.</p>
-  const flip=item.status==='verified'?'persists':'verified'
-  return <div className="rr-verdict">
-    {words}
-    {(item.status==='addressed'||here)&&<>
-      {item.status==='addressed'&&<p className="rr-ask">Does this issue still need work?</p>}
-      {hand&&item.status==='addressed'&&<div className="row rf-hand">
-        <input aria-label={'People in round '+current.ordinal} inputMode="numeric" maxLength={3} value={count} onChange={e=>{setCount(e.target.value.replace(/\D/g,''));setError('')}}/>
-        <span>of</span>
-        <input aria-label={'Responses in round '+current.ordinal} inputMode="numeric" maxLength={3} value={total} onChange={e=>{setTotal(e.target.value.replace(/\D/g,''));setError('')}}/>
-        <span>in round {current.ordinal}</span>
-      </div>}
-      <div className="row">
-        {item.status==='addressed'?<>
-          <Button tone="soft" busy={busy==='verified'} disabled={!!busy} onClick={()=>void judge('verified')}><CircleCheck/>Mark as resolved</Button>
-          <Button tone="soft" busy={busy==='persists'} disabled={!!busy} onClick={()=>void judge('persists')}><CircleAlert/>Still happening</Button>
-        </>:<Button tone="ghost" busy={!!busy} onClick={()=>void judge(flip)}>{flip==='verified'?'Mark as resolved':'Mark as still happening'}</Button>}
-      </div>
-    </>}
-    {error&&<Notice kind="error">{error}</Notice>}
-  </div>
-}
 
 type Detail = {study:Study; threads:Thread[]}
 type Sides = [Detail,Detail]
@@ -121,6 +73,12 @@ function outcome(item:Item,data:RoundCompare,compatible:boolean){
   const {before,after,metric}=item
   if(!compatible||!before?.total||!after?.total||!metric)return null
   const delta=after.count*before.total-before.count*after.total
+  if(previous.example&&current.example&&item.id==='memo-audience'&&'questionId' in metric&&
+     metric.questionId==='audience'&&metric.values.length===2&&metric.values.includes('I’m not sure')&&
+     metric.values.includes('Anyone with the transaction ID')){
+    return {title:'Unclear about who can read the memo',
+      detail:'These testers thought anyone with the transaction ID could read it or said they were unsure.'}
+  }
   const meaning=data.questions.find(q=>q.id==='meaning'&&q.type==='choice')
   const options=meaning?.options
   if(previous.example&&current.example&&item.id==='misread-setting'&&'questionId' in metric&&
@@ -158,7 +116,7 @@ function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Side
     const order=(id:string)=>cited.includes(id)?cited.indexOf(id):cited.length
     return evidenceFor(threads,metric,item.quotes).sort((a,b)=>order(a.id)-order(b.id))
   })
-  const [which,setWhich]=useState(groups[1].length?1:0)
+  const [which,setWhich]=useState(item.id==='memo-audience'&&data.previous.example&&groups[0].length?0:groups[1].length?1:0)
   const [index,setIndex]=useState(0)
   const selected=Math.min(index,groups[which].length-1)
   const counts=[item.before,compatible?item.after:null]
@@ -207,7 +165,7 @@ function Moment({item,data,sides,reload}:{item:Item;data:RoundCompare;sides:Side
       </tr>)}</tbody>
       </table>}
     </details>
-    {compatible&&<Verdict item={item} data={data} reload={reload}/>}
+    {compatible&&<Verdict item={item} data={data} sides={sides} reload={reload}/>}
   </article>
 }
 
@@ -267,7 +225,7 @@ export function RoundsPage({id}:{id:string}){
   const state=(s:Study)=>s.status==='closed'?'Closed':s.responses===s.capacity?'Complete':'Open'
   const ready=!!c.responses&&data.findings.some(f=>{
     const {byQuestion,compatible}=compareMetric(f,sides)
-    return f.status==='addressed'&&compatible&&(!byQuestion||f.after?.total)
+    return f.status==='addressed'&&!f.check&&compatible&&(!byQuestion||f.after?.total)
   })
   const originalLabel=p.example&&c.example&&sides[0].study.task.includes('Auto-shield incoming funds   [On]')?
     '“Auto-shield incoming funds”':''
@@ -293,14 +251,15 @@ export function RoundsPage({id}:{id:string}){
       <details><summary>See both tasks</summary>
         <div>{sides.map(({study})=><div key={study.id}>
           <h3>Round {study.round.ordinal} · {when(study.created)}</h3>
-          <p>{study.task}</p>
+          <TaskPreview task={study.task}/>
         </div>)}</div>
       </details>
     </section>
-    {ready&&<p className="rr-next"><b>Decision pending</b> Read the responses, then assess the change.</p>}
+    {ready&&<p className="rr-next"><b>Decision pending</b> {sides.every(side=>side.study.memoTest)?
+      'Compare what people understood with how often a memo phrase came back.':'Read the responses, then assess the change.'}</p>}
     {counted.map(item=><Moment key={item.id} item={item} data={data} sides={sides} reload={load}/>)}
     {plain.length>0&&<section className="rr-plain"><h2>Other findings from round {p.ordinal}</h2>
-      {plain.map(item=><div key={item.id} className="rr-other"><h3>{item.statement}</h3>{item.quotes.map(q=><Citation key={q.threadId+q.text} id={p.id} quote={q}/>)}<Verdict item={item} data={data} reload={load}/></div>)}</section>}
+      {plain.map(item=><div key={item.id} className="rr-other"><h3>{item.statement}</h3>{item.quotes.map(q=><Citation key={q.threadId+q.text} id={p.id} quote={q}/>)}<Verdict item={item} data={data} sides={sides} reload={load}/></div>)}</section>}
     {!data.findings.length&&<p className="rr-empty">Round {p.ordinal} has no findings. <a href={'#study/'+p.id+'/results'}>Record one on round {p.ordinal}</a> to see it measured in both rounds.</p>}
     <MemoEvidence groups={sides.map(side=>side.study)}/>
     <details className="rr-questions"><summary>Compare all questions</summary>

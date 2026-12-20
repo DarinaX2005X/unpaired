@@ -1,0 +1,35 @@
+/* A single private decision, with two separately counted kinds of evidence. */
+.rr-verdict>.ui-ink{margin-left:auto}
+.rv-saved{min-width:0;flex:1 1 340px}
+.rv-saved details{margin-top:5px}
+.rv-reason{white-space:pre-wrap;margin-top:8px;max-width:68ch;line-height:1.45;overflow-wrap:anywhere}
+.rv-saved .ui-note{margin-top:10px}
+.rv-proof{background:var(--surface);border-radius:17px;box-shadow:var(--soft);padding:16px 18px;max-width:650px}
+.rv-proof table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.rv-proof th,.rv-proof td{padding:5px 6px;text-align:center}
+.rv-proof td{font-weight:700;font-size:17px}
+.rv-proof th:first-child{width:44%;text-align:left}
+.rv-proof thead th{font-size:14px;color:var(--sub)}
+.rv-proof tbody th{font-weight:550}
+.rv-proof .rv-memo{background:#ffe07669;color:#403315}
+.rv-proof p,.rv-form .muted{font-size:14px;line-height:1.4;color:var(--sub);margin-top:8px}
+.ui-modal[open]:has(.rv-form){width:min(610px,94vw);max-height:94dvh;padding-block:clamp(18px,3vh,30px)}
+.rv-form{gap:14px;overflow-wrap:anywhere}
+.rv-form>div:first-child p{margin-top:5px;white-space:pre-wrap;color:var(--sub)}
+.rv-form>.ui-toggle{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+.rv-form>.ui-toggle button{white-space:normal;line-height:1.18;min-height:46px;padding:5px 6px;justify-content:center}
+.rv-form>.row:last-child{justify-content:flex-end}
+.rv-form>.muted{margin-top:0}
+.rv-form textarea{min-height:80px}
+.rr-note .ut-task p{margin-top:0}
+.rr-note .ut-payment{margin:12px 0 0}
+@media(max-width:600px){
+ .rr-verdict>.ui-ink{margin:0;width:100%}
+ .rv-proof{padding:10px}
+ .rv-proof th,.rv-proof thead th{font-size:13px}
+ .rv-proof td{font-size:15px}
+ .rv-proof th,.rv-proof td{padding:6px 3px}
+ .rv-proof th:first-child{width:42%}
+ .rv-form>.row:last-child{flex-wrap:nowrap}
+ .rv-form>.row:last-child .ui-btn{padding-inline:12px}
+}

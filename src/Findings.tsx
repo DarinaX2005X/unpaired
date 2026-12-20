@@ -185,6 +185,7 @@ export function Status({finding,study}:{finding:Finding;study:Pick<Study,'round'
   const c=finding.check
   const where=c&&(c.roundId===study.round.nextId?'the next round':'a later round')
   const counted=c&&c.total!==null?': '+c.count+' of '+c.total:''
+  if(c?.outcome==='inconclusive') return <p className="rf-status"><CircleAlert aria-hidden/>More evidence needed after {where}{counted}</p>
   if(finding.status==='verified') return <p className="rf-status rf-fixed"><CircleCheck aria-hidden/>Team marked resolved in {where}{counted}</p>
   if(finding.status==='persists') return <p className="rf-status rf-persists"><CircleAlert aria-hidden/>Team reported this again in {where}{counted}</p>
   if(finding.status==='addressed') return <p className="rf-status"><Wrench aria-hidden/><span><b>Changed.</b> {finding.changeNote}</span></p>
@@ -243,11 +244,12 @@ export function Findings({study,findings,dialogs,removed}:{
             {f.quotes.slice(2).map(q=><Citation key={q.threadId+q.text} id={study.id} quote={q}/>)}</details>}
         </div>}
         <Status finding={f} study={study}/>
+        {f.check?.review&&<p className="rv-reason">{f.check.review.reason}</p>}
       </div>
       <div className="row rf-actions">
         {f.status==='open'&&<Button tone="soft" onClick={()=>dialogs.change(f)}><Wrench/>Record the change</Button>}
-        {f.status==='addressed'&&next&&<a className="ui-btn ui-ink" href={'#rounds/'+next}>Check in the next round<ArrowRight/></a>}
-        {(f.status==='verified'||f.status==='persists')&&f.check&&<a className="ui-btn ui-soft" href={'#rounds/'+f.check.roundId}>Compare rounds<ArrowRight/></a>}
+        {f.status==='addressed'&&next&&!f.check&&<a className="ui-btn ui-ink" href={'#rounds/'+next}>Check in the next round<ArrowRight/></a>}
+        {f.check&&<a className="ui-btn ui-soft" href={'#rounds/'+f.check.roundId}>Compare rounds<ArrowRight/></a>}
         <Menu icon end title="Finding options" label={<Ellipsis/>}>
           <button type="button" onClick={()=>dialogs.edit(f)}><PenLine/>Edit finding</button>
           {f.status!=='open'&&f.status!=='verified'&&<button type="button" onClick={()=>dialogs.change(f)}><Wrench/>{f.status==='addressed'?'Edit the change':'Record another change'}</button>}

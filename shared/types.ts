@@ -30,7 +30,7 @@ export type ReviewGroup = {responses:number;memo:{confirmed:number;acknowledged:
 export type Review = {revision:number;reason:string;previous:ReviewGroup;current:ReviewGroup}
 export type Finding = {
  id:string; statement:string; quotes:Quote[]; metric:Metric|null; status:FindingStatus; changeNote:string|null
- check:{roundId:string; outcome:'verified'|'persists'; count:number|null; total:number|null; at:number; review?:(Review & {baseline:Count|null})}|null
+ check:{roundId:string; outcome:'verified'|'persists'|'inconclusive'; count:number|null; total:number|null; at:number; review?:(Review & {baseline:Count|null})}|null
  revision:number; created:number; updated:number; measure:Count|null
 }
 export type Summary = {answered:number; skipped:number; counts?:{value:string;count:number}[]; average?:number|null}

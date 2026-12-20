@@ -581,10 +581,11 @@ export function createResearch(db, bridge, mode) {
     // After a later round, records whether the change fixed what the finding describes.
     async checkFinding(body) {
       const {id,findingId,roundId,outcome,count,total,review} = parse({
-        id:safe,findingId:safe,roundId:safe,outcome:z.enum(['verified','persists']),
+        id:safe,findingId:safe,roundId:safe,outcome:z.enum(['verified','persists','inconclusive']),
         count:z.int().min(0).max(200).optional(),total:z.int().min(1).max(200).optional(),
         review:reviewSchema.optional()
       },body)
+      if (outcome==='inconclusive' && !review) invalid()
       protectResearch(review?.reason)
       return write(() => {
         const earlier = study(id)
@@ -627,10 +628,13 @@ export function createResearch(db, bridge, mode) {
         }
         if (!review && prior && row.status === outcome && prior.roundId === roundId &&
             prior.count === result.count && prior.total === result.total) return findingView(row)
+        // More evidence leaves the change addressed. Only the review carries
+        // the assessment, so older databases keep their original status set.
+        const status=outcome==='inconclusive'?'addressed':outcome
         const check={roundId,outcome,...result,at:Date.now()}
         if (review) check.review={...review,baseline:measure(id,metric)}
         db.prepare('UPDATE findings SET status=?,checked=?,revision=revision+1,updated=? WHERE study=? AND id=?')
-          .run(outcome,JSON.stringify(check),check.at,id,findingId)
+          .run(status,JSON.stringify(check),check.at,id,findingId)
         return findingView(findingRow(id,findingId))
       })
     },
